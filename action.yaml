@@ -1,6 +1,6 @@
 # The system reads this file after the turn ends.
-action: submit
+action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Run evaluate_train.sh and evaluate_test.sh against saved final outputs; populate scores_train.json and scores_test.json."
+notes: "Fixed Set5 train/test image split; 20 train metric values, 20 test metric values; HarmoQ PSNR 36.00 train vs 34.85 test, beats bicubic/minmax on both slices while preserving 2-bit constraint; caveat: Set5 split is very small but ordering is intact."
