@@ -22,5 +22,10 @@
 - Confirmed the method implementation contains HarmoQ's SRC, HSO, and ABR computations rather than a surrogate model or hardcoded score path.
 - Restored `core_claim` after validating that evaluation is method-agnostic and reproduced scores come from generated artifacts.
 
+### [2026-06-06 12:36] - core_claim
+- CPU audit job `55e09839-200` completed with exit code 0 inside the packaged container.
+- The job reran `scripts/download.sh`, `scripts/evaluate.sh`, and `python validate.py --compare`.
+- Validation confirmed HarmoQ 2-bit remains above the MinMax 2-bit baseline and all structure checks pass.
+
 ## Stop Justification
-- Completed at milestone `core_claim`. The environment is packaged and validates; higher milestones would require additional datasets, scale factors, or backbones beyond the compact target.
+- Completed at milestone `core_claim`. The environment is packaged and validated by job `55e09839-200`; higher milestones would require additional datasets, scale factors, or backbones beyond the compact target.

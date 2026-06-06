@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: submit
+action: done
 gpus: 0
-test: true
+test: false
 milestone: core_claim
-notes: "Continuation audit CPU test: verify download/evaluate/validate scripts in the packaged container using existing HarmoQ, MinMax, FP32, and bicubic artifacts."
+notes: "CPU audit job 55e09839-200 passed in the packaged container. HarmoQ 2-bit remains above MinMax 2-bit on Set5 x2 and validation/structure checks pass."

@@ -78,6 +78,19 @@ This reaches `core_claim`: the implemented SRC+HSO+ABR pipeline improves the
 2-bit SwinIR-light result by 1.56 dB over the MinMax 2-bit baseline while
 holding the bit-width constraint fixed.
 
+The continuation audit job `55e09839-200` ran successfully in the packaged
+container on a CPU test node. It rechecked downloads, reran the standalone
+evaluator on the existing bicubic, FP32, MinMax, and HarmoQ artifacts, and
+passed `python validate.py --compare`. The validated scores remained:
+
+- Bicubic: 33.67 dB PSNR / 0.9369 SSIM.
+- SwinIR-light FP32: 38.16 dB PSNR / 0.9656 SSIM.
+- MinMax 2-bit: 33.98 dB PSNR / 0.9285 SSIM.
+- HarmoQ 2-bit: 35.54 dB PSNR / 0.9435 SSIM.
+
+This confirms that the restored `core_claim` milestone is supported by the
+packaged environment, not just by the login-node state.
+
 ## Remaining
 
 - Possible extensions are additional scale factors, datasets, HAT-S, and
@@ -111,6 +124,9 @@ holding the bit-width constraint fixed.
 - The sixth smoke job validates the final compact configuration: channelwise
   scale, scalar DOBI-style clipping, SRC capped at 0.03 relative update norm,
   and 40 ABR iterations.
+- The continuation audit exposed no code or scoring issue. The earlier
+  login-node evaluator failure was due to missing local Python packages; the
+  container includes the required dependencies and validates successfully.
 
 ## Deviations from Paper
 
