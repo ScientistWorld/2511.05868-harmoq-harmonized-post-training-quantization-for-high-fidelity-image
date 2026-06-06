@@ -2,4 +2,4 @@ action: submit
 gpus: 1
 test: true
 milestone: none
-notes: "Smoke-test SwinIR-light HarmoQ PTQ on Set5 x2: generate bicubic/fp32/minmax/HarmoQ artifacts, write scoring/scores.json, and compare against reference."
+notes: "Audit-fixed smoke run: SwinIR-light Set5 x2 with Laplacian SRC, HSO, ABR, and 2-bit quantization over linear+conv layers; generate artifacts and scores.json."
