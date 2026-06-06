@@ -3,4 +3,4 @@ action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Fixed Set5 train/test image split; 20 train metric values, 20 test metric values; HarmoQ PSNR 36.00 train vs 34.85 test, beats bicubic/minmax on both slices while preserving 2-bit constraint; caveat: Set5 split is very small but ordering is intact."
+notes: "Packaging audit passed: download.sh has executable public fetches for SwinIR x2 and Set5 x2, paths line up, and no shared/ references remain."
