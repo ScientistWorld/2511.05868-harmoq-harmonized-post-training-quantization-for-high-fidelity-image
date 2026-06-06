@@ -28,4 +28,4 @@
 - Validation confirmed HarmoQ 2-bit remains above the MinMax 2-bit baseline and all structure checks pass.
 
 ## Stop Justification
-- Completed at milestone `core_claim`. The environment is packaged and validated by job `55e09839-200`; higher milestones would require additional datasets, scale factors, or backbones beyond the compact target.
+- Completed at milestone `core_claim`.
