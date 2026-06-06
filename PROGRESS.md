@@ -35,10 +35,22 @@ This reaches `method_runs` because SRC, HSO, and ABR execute end-to-end and the
 evaluation pipeline is valid. It is not `core_claim` because HarmoQ is still
 below the simple MinMax 2-bit baseline.
 
+The third compute-node job validated successfully after fixing scaled-bound
+handling and SRC/HSO ordering. Reproduced compact scores:
+
+- Bicubic: 33.67 dB PSNR / 0.9369 SSIM.
+- SwinIR-light FP32: 38.16 dB PSNR / 0.9656 SSIM.
+- MinMax 2-bit: 33.98 dB PSNR / 0.9285 SSIM.
+- HarmoQ 2-bit: 33.97 dB PSNR / 0.9284 SSIM.
+
+This keeps the workspace at `method_runs`: the paper's algorithm runs
+end-to-end and is numerically sane, but HarmoQ remains 0.017 dB below MinMax on
+the compact Set5 target.
+
 ## Remaining
 
-- Rerun the smoke job after fixing HSO scaled-bound handling and restoring the
-  paper's SRC-then-HSO ordering.
+- Rerun the smoke job after switching HarmoQ linear layers to per-channel HSO
+  scale and clipping ranges, matching the released implementation's scale path.
 - If the HarmoQ score is not above the simple MinMax baseline, continue
   diagnosing the quantization implementation before claiming `core_claim`.
 - After the compact Set5 x2 target works, possible extensions are additional
@@ -58,6 +70,10 @@ below the simple MinMax 2-bit baseline.
 - The second smoke job showed that HSO was still harmful. The runner now
   transforms clipping bounds into the scaled quantizer domains and applies SRC
   before HSO, matching Algorithm 1 more closely.
+- The third smoke job reached a near tie with MinMax but did not beat it. The
+  runner now uses per-input-channel HarmoQ scales and clipping bounds for
+  SwinIR linear layers, rather than one scalar per layer, to match the released
+  code's `_calculate_scale_factor` behavior for `nn.Linear`.
 
 ## Deviations from Paper
 
@@ -75,3 +91,6 @@ below the simple MinMax 2-bit baseline.
 - The released HarmoQ code uses lower/upper clipping fake quantization. The
   compact runner follows that clipping form for the main experiment while
   retaining the paper's SRC, HSO, and ABR sequence.
+- The compact runner uses channelwise HSO only for HarmoQ linear layers. The
+  MinMax baseline remains scalar per layer so it continues to represent the
+  simple baseline comparison rather than inheriting HarmoQ's scale balancing.

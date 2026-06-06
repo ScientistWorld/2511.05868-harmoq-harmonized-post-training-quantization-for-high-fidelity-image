@@ -13,6 +13,7 @@ python method/harmoq_runner.py \
     --bits 2 \
     --abr-iters "$ABR_ITERS" \
     --src-max-relative-norm "$SRC_MAX_RELATIVE_NORM" \
+    --channelwise-hso \
     --output outputs/harmoq
 
 bash scripts/evaluate.sh \

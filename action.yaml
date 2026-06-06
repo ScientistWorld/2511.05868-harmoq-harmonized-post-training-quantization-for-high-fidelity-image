@@ -2,4 +2,4 @@ action: submit
 gpus: 1
 test: true
 milestone: method_runs
-notes: "Rerun after method_runs: fix HSO scaled-bound handling, apply SRC before HSO, lower SRC trust cap for Set5 calibration, and run ABR for 40 iterations to seek core_claim."
+notes: "Rerun compact Set5 x2 reproduction after implementing channelwise HarmoQ HSO scale/clipping for SwinIR linears; target is to move HarmoQ above the MinMax 2-bit baseline for core_claim."

@@ -25,6 +25,14 @@
 - Next fix: correct HSO scaled-bound handling and restore the paper's SRC then
   HSO order before rerunning.
 
+### [2026-06-06 12:10] - method_runs
+- Compute job `00b4cfbb-11c` completed successfully and validated the compact
+  Set5 x2 benchmark again.
+- HarmoQ improved to 33.97 dB PSNR / 0.9284 SSIM, but the MinMax 2-bit
+  baseline remains slightly higher at 33.98 dB PSNR / 0.9285 SSIM.
+- The runner now uses per-channel HarmoQ scale and clipping ranges for SwinIR
+  linear layers to match the released implementation's channelwise scale path.
+
 ## Stop Justification
 
 Not stopped.

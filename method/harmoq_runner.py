@@ -44,8 +44,10 @@ def ordered_bounds(lower: torch.Tensor, upper: torch.Tensor) -> Tuple[torch.Tens
 
 def quantize_ste(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
     lo, hi = ordered_bounds(lower, upper)
+    lo = lo.to(device=x.device, dtype=x.dtype)
+    hi = hi.to(device=x.device, dtype=x.dtype)
     scale = (hi - lo).clamp_min(1e-8) / float(2**bits - 1)
-    clipped = torch.clamp(x, min=float(lo.detach()), max=float(hi.detach()))
+    clipped = torch.minimum(torch.maximum(x, lo.detach()), hi.detach())
     rounded = torch.round((clipped - lo) / scale).clamp(0, 2**bits - 1)
     quant = rounded * scale + lo
     return x + (quant - x).detach()
@@ -53,8 +55,10 @@ def quantize_ste(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits
 
 def quantize_plain(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
     lo, hi = ordered_bounds(lower, upper)
+    lo = lo.to(device=x.device, dtype=x.dtype)
+    hi = hi.to(device=x.device, dtype=x.dtype)
     scale = (hi - lo).clamp_min(1e-8) / float(2**bits - 1)
-    clipped = torch.clamp(x, min=float(lo), max=float(hi))
+    clipped = torch.minimum(torch.maximum(x, lo), hi)
     return torch.round((clipped - lo) / scale).clamp(0, 2**bits - 1) * scale + lo
 
 
@@ -92,15 +96,34 @@ class HarmoQLinear(nn.Module):
         w_q = quantize_ste(w_scaled, self.weight_lower, self.weight_upper, self.bits) / s
         return F.linear(x_q, w_q, self.bias)
 
-    def init_minmax(self) -> None:
+    def init_minmax(self, channelwise: bool = False) -> None:
         if not self.inputs:
             return
         x = torch.cat([t.reshape(-1, t.shape[-1]) for t in self.inputs], dim=0)
         with torch.no_grad():
-            self.act_lower.copy_(x.min())
-            self.act_upper.copy_(x.max())
-            self.weight_lower.copy_(self.weight.min())
-            self.weight_upper.copy_(self.weight.max())
+            if channelwise:
+                device = self.weight.device
+                dtype = self.weight.dtype
+                self.act_lower.data = x.min(dim=0).values.to(device=device, dtype=dtype)
+                self.act_upper.data = x.max(dim=0).values.to(device=device, dtype=dtype)
+                self.weight_lower.data = self.weight.detach().min(dim=0).values.clone()
+                self.weight_upper.data = self.weight.detach().max(dim=0).values.clone()
+                self.scale.data = torch.ones_like(self.act_lower.data)
+            else:
+                self.act_lower.data = x.min().to(device=self.weight.device, dtype=self.weight.dtype).reshape(())
+                self.act_upper.data = x.max().to(device=self.weight.device, dtype=self.weight.dtype).reshape(())
+                self.weight_lower.data = self.weight.detach().min().reshape(())
+                self.weight_upper.data = self.weight.detach().max().reshape(())
+                self.scale.data = torch.ones((), device=self.weight.device, dtype=self.weight.dtype)
+
+    def refresh_weight_bounds(self) -> None:
+        with torch.no_grad():
+            if self.weight_lower.ndim == 1 and self.weight_lower.numel() == self.weight.shape[1]:
+                self.weight_lower.data = self.weight.detach().min(dim=0).values.clone()
+                self.weight_upper.data = self.weight.detach().max(dim=0).values.clone()
+            else:
+                self.weight_lower.data = self.weight.detach().min().reshape(())
+                self.weight_upper.data = self.weight.detach().max().reshape(())
 
     def apply_hso(self) -> None:
         with torch.no_grad():
@@ -175,8 +198,7 @@ class HarmoQLinear(nn.Module):
         with torch.no_grad():
             self.weight.add_(delta_w.to(self.weight.device, dtype=self.weight.dtype))
             self.src_update_norm = float(delta_w.norm() / w_norm)
-            self.weight_lower.copy_(self.weight.detach().min())
-            self.weight_upper.copy_(self.weight.detach().max())
+            self.refresh_weight_bounds()
 
     def abr_step_loss(self) -> torch.Tensor:
         if not self.inputs:
@@ -194,14 +216,14 @@ class HarmoQLinear(nn.Module):
 
     def project_bounds(self) -> None:
         with torch.no_grad():
-            if self.act_upper <= self.act_lower + 1e-5:
-                mid = (self.act_upper + self.act_lower) / 2
-                self.act_lower.copy_(mid - 5e-3)
-                self.act_upper.copy_(mid + 5e-3)
-            if self.weight_upper <= self.weight_lower + 1e-5:
-                mid = (self.weight_upper + self.weight_lower) / 2
-                self.weight_lower.copy_(mid - 5e-3)
-                self.weight_upper.copy_(mid + 5e-3)
+            act_bad = self.act_upper <= self.act_lower + 1e-5
+            act_mid = (self.act_upper + self.act_lower) / 2
+            self.act_lower.copy_(torch.where(act_bad, act_mid - 5e-3, self.act_lower))
+            self.act_upper.copy_(torch.where(act_bad, act_mid + 5e-3, self.act_upper))
+            weight_bad = self.weight_upper <= self.weight_lower + 1e-5
+            weight_mid = (self.weight_upper + self.weight_lower) / 2
+            self.weight_lower.copy_(torch.where(weight_bad, weight_mid - 5e-3, self.weight_lower))
+            self.weight_upper.copy_(torch.where(weight_bad, weight_mid + 5e-3, self.weight_upper))
 
 
 class HarmoQConv2d(nn.Module):
@@ -439,9 +461,13 @@ def configure_quantization(
     abr_iters: int,
     device: torch.device,
     src_max_relative_norm: float,
+    channelwise_hso: bool,
 ) -> Dict[str, float]:
     for layer in layers:
-        layer.init_minmax()
+        if isinstance(layer, HarmoQLinear):
+            layer.init_minmax(channelwise=mode == "harmoq" and channelwise_hso)
+        else:
+            layer.init_minmax()
         if mode == "harmoq":
             layer.apply_src(lam=1e-2, max_relative_norm=src_max_relative_norm)
             layer.apply_hso()
@@ -465,7 +491,11 @@ def configure_quantization(
                     layer.apply_hso()
 
     src_norms = [layer.src_update_norm for layer in layers if layer.src_update_norm > 0]
-    scales = [float(layer.scale.detach().cpu()) for layer in layers]
+    scales = [float(layer.scale.detach().cpu().float().mean()) for layer in layers]
+    scale_stds = [
+        float(layer.scale.detach().cpu().float().std(unbiased=False)) if layer.scale.numel() > 1 else 0.0
+        for layer in layers
+    ]
     linear_count = sum(isinstance(layer, HarmoQLinear) for layer in layers)
     conv_count = sum(isinstance(layer, HarmoQConv2d) for layer in layers)
     return {
@@ -475,6 +505,8 @@ def configure_quantization(
         "mean_src_relative_update_norm": float(np.mean(src_norms)) if src_norms else 0.0,
         "src_max_relative_norm": float(src_max_relative_norm),
         "mean_hso_scale": float(np.mean(scales)) if scales else 1.0,
+        "mean_hso_scale_std": float(np.mean(scale_stds)) if scale_stds else 0.0,
+        "channelwise_hso": float(channelwise_hso and mode == "harmoq"),
     }
 
 
@@ -487,6 +519,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/harmoq")
     parser.add_argument("--abr-iters", type=int, default=40)
     parser.add_argument("--src-max-relative-norm", type=float, default=0.03)
+    parser.add_argument(
+        "--channelwise-hso",
+        action="store_true",
+        help="Use one HarmoQ scale and clipping range per linear input channel, matching the released scale path.",
+    )
     parser.add_argument(
         "--quantize-conv",
         action="store_true",
@@ -508,7 +545,7 @@ def main() -> None:
     model, layers = load_model(args.checkpoint, args.bits, device, quantize_conv=args.quantize_conv)
     if args.mode != "fp32":
         collect_calibration(model, layers, lr_paths, device)
-        info = configure_quantization(layers, args.mode, args.abr_iters, device, args.src_max_relative_norm)
+        info = configure_quantization(layers, args.mode, args.abr_iters, device, args.src_max_relative_norm, args.channelwise_hso)
     else:
         for layer in layers:
             layer.quant_enabled = False
