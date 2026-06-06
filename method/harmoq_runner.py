@@ -62,6 +62,32 @@ def quantize_plain(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bi
     return torch.round((clipped - lo) / scale).clamp(0, 2**bits - 1) * scale + lo
 
 
+def mse_clipping_bounds(x: torch.Tensor, bits: int, steps: int = 80, max_values: int = 200_000) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Scalar DOBI-style clipping search used by the released quantizer code."""
+    flat = x.detach().float().reshape(-1).cpu()
+    if flat.numel() > max_values:
+        idx = torch.linspace(0, flat.numel() - 1, steps=max_values).long()
+        flat = flat[idx]
+    min_value = flat.min()
+    max_value = flat.max()
+    if not torch.isfinite(min_value) or not torch.isfinite(max_value) or max_value <= min_value:
+        return min_value.reshape(()), (min_value + 1e-5).reshape(())
+    shrink = (max_value - min_value) / float(2 * steps)
+    best_lb = min_value
+    best_ub = max_value
+    best_err = torch.tensor(float("inf"))
+    for i in range(steps):
+        lb = min_value + shrink * i
+        ub = max_value - shrink * i
+        q = quantize_plain(flat, lb, ub, bits)
+        err = torch.norm(flat - q)
+        if err < best_err:
+            best_err = err
+            best_lb = lb
+            best_ub = ub
+    return best_lb.reshape(()), best_ub.reshape(())
+
+
 class HarmoQLinear(nn.Module):
     """Linear layer with paper-style activation/weight fake quantization."""
 
@@ -80,6 +106,7 @@ class HarmoQLinear(nn.Module):
         self.inputs: List[torch.Tensor] = []
         self.outputs: List[torch.Tensor] = []
         self.src_update_norm = 0.0
+        self.clip_init = "minmax"
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.collect_enabled:
@@ -96,12 +123,13 @@ class HarmoQLinear(nn.Module):
         w_q = quantize_ste(w_scaled, self.weight_lower, self.weight_upper, self.bits) / s
         return F.linear(x_q, w_q, self.bias)
 
-    def init_minmax(self, channelwise: bool = False) -> None:
+    def init_minmax(self, hso_mode: str = "scalar", clip_init: str = "minmax") -> None:
         if not self.inputs:
             return
         x = torch.cat([t.reshape(-1, t.shape[-1]) for t in self.inputs], dim=0)
         with torch.no_grad():
-            if channelwise:
+            self.clip_init = clip_init
+            if hso_mode == "channelwise_bounds":
                 device = self.weight.device
                 dtype = self.weight.dtype
                 self.act_lower.data = x.min(dim=0).values.to(device=device, dtype=dtype)
@@ -109,6 +137,27 @@ class HarmoQLinear(nn.Module):
                 self.weight_lower.data = self.weight.detach().min(dim=0).values.clone()
                 self.weight_upper.data = self.weight.detach().max(dim=0).values.clone()
                 self.scale.data = torch.ones_like(self.act_lower.data)
+            elif hso_mode == "channelwise_scale":
+                device = self.weight.device
+                dtype = self.weight.dtype
+                x_abs = x.abs().max(dim=0).values.to(device=device, dtype=dtype)
+                w_abs = self.weight.detach().abs().max(dim=0).values.clamp_min(1e-8)
+                scale = torch.sqrt(x_abs.clamp_min(1e-8) / w_abs).clamp(0.1, 10.0)
+                self.scale.data = scale
+                x_scaled = x.to(device=device, dtype=dtype) / scale
+                w_scaled = self.weight.detach() * scale
+                if clip_init == "mse":
+                    act_lo, act_hi = mse_clipping_bounds(x_scaled, self.bits)
+                    weight_lo, weight_hi = mse_clipping_bounds(w_scaled, self.bits)
+                    self.act_lower.data = act_lo.to(device=device, dtype=dtype)
+                    self.act_upper.data = act_hi.to(device=device, dtype=dtype)
+                    self.weight_lower.data = weight_lo.to(device=device, dtype=dtype)
+                    self.weight_upper.data = weight_hi.to(device=device, dtype=dtype)
+                else:
+                    self.act_lower.data = x_scaled.min().reshape(())
+                    self.act_upper.data = x_scaled.max().reshape(())
+                    self.weight_lower.data = w_scaled.min().reshape(())
+                    self.weight_upper.data = w_scaled.max().reshape(())
             else:
                 self.act_lower.data = x.min().to(device=self.weight.device, dtype=self.weight.dtype).reshape(())
                 self.act_upper.data = x.max().to(device=self.weight.device, dtype=self.weight.dtype).reshape(())
@@ -122,8 +171,15 @@ class HarmoQLinear(nn.Module):
                 self.weight_lower.data = self.weight.detach().min(dim=0).values.clone()
                 self.weight_upper.data = self.weight.detach().max(dim=0).values.clone()
             else:
-                self.weight_lower.data = self.weight.detach().min().reshape(())
-                self.weight_upper.data = self.weight.detach().max().reshape(())
+                s = self.scale.to(device=self.weight.device, dtype=self.weight.dtype).clamp(0.1, 10.0)
+                w_scaled = self.weight.detach() * s
+                if self.clip_init == "mse":
+                    weight_lo, weight_hi = mse_clipping_bounds(w_scaled, self.bits)
+                    self.weight_lower.data = weight_lo.to(device=self.weight.device, dtype=self.weight.dtype)
+                    self.weight_upper.data = weight_hi.to(device=self.weight.device, dtype=self.weight.dtype)
+                else:
+                    self.weight_lower.data = w_scaled.min().reshape(())
+                    self.weight_upper.data = w_scaled.max().reshape(())
 
     def apply_hso(self) -> None:
         with torch.no_grad():
@@ -461,16 +517,18 @@ def configure_quantization(
     abr_iters: int,
     device: torch.device,
     src_max_relative_norm: float,
-    channelwise_hso: bool,
+    hso_mode: str,
+    clip_init: str,
 ) -> Dict[str, float]:
     for layer in layers:
         if isinstance(layer, HarmoQLinear):
-            layer.init_minmax(channelwise=mode == "harmoq" and channelwise_hso)
+            layer.init_minmax(hso_mode=hso_mode if mode == "harmoq" else "scalar", clip_init=clip_init)
         else:
             layer.init_minmax()
         if mode == "harmoq":
             layer.apply_src(lam=1e-2, max_relative_norm=src_max_relative_norm)
-            layer.apply_hso()
+            if hso_mode != "channelwise_scale":
+                layer.apply_hso()
         layer.quant_enabled = True
 
     if mode == "harmoq" and abr_iters > 0:
@@ -487,7 +545,7 @@ def configure_quantization(
             opt.step()
             for layer in layers:
                 layer.project_bounds()
-                if (step + 1) % 5 == 0:
+                if hso_mode != "channelwise_scale" and (step + 1) % 5 == 0:
                     layer.apply_hso()
 
     src_norms = [layer.src_update_norm for layer in layers if layer.src_update_norm > 0]
@@ -506,7 +564,8 @@ def configure_quantization(
         "src_max_relative_norm": float(src_max_relative_norm),
         "mean_hso_scale": float(np.mean(scales)) if scales else 1.0,
         "mean_hso_scale_std": float(np.mean(scale_stds)) if scale_stds else 0.0,
-        "channelwise_hso": float(channelwise_hso and mode == "harmoq"),
+        "hso_mode": hso_mode if mode == "harmoq" else "none",
+        "clip_init": clip_init if mode == "harmoq" else "none",
     }
 
 
@@ -520,10 +579,12 @@ def main() -> None:
     parser.add_argument("--abr-iters", type=int, default=40)
     parser.add_argument("--src-max-relative-norm", type=float, default=0.03)
     parser.add_argument(
-        "--channelwise-hso",
-        action="store_true",
-        help="Use one HarmoQ scale and clipping range per linear input channel, matching the released scale path.",
+        "--hso-mode",
+        choices=["scalar", "channelwise_scale", "channelwise_bounds"],
+        default="scalar",
+        help="HarmoQ scale mode for linear layers. channelwise_scale matches the released scale path with scalar clipping bounds.",
     )
+    parser.add_argument("--clip-init", choices=["minmax", "mse"], default="minmax")
     parser.add_argument(
         "--quantize-conv",
         action="store_true",
@@ -545,7 +606,7 @@ def main() -> None:
     model, layers = load_model(args.checkpoint, args.bits, device, quantize_conv=args.quantize_conv)
     if args.mode != "fp32":
         collect_calibration(model, layers, lr_paths, device)
-        info = configure_quantization(layers, args.mode, args.abr_iters, device, args.src_max_relative_norm, args.channelwise_hso)
+        info = configure_quantization(layers, args.mode, args.abr_iters, device, args.src_max_relative_norm, args.hso_mode, args.clip_init)
     else:
         for layer in layers:
             layer.quant_enabled = False

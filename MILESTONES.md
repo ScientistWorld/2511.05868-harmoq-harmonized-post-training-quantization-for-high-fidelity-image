@@ -33,6 +33,15 @@
 - The runner now uses per-channel HarmoQ scale and clipping ranges for SwinIR
   linear layers to match the released implementation's channelwise scale path.
 
+### [2026-06-06 12:17] - method_runs
+- Compute job `97509f86-d65` completed successfully, but the per-channel
+  clipping variant regressed HarmoQ to 29.86 dB PSNR / 0.7869 SSIM.
+- The regression was traced to a mismatch with the released fake quantizer:
+  its lower/upper clipping parameters are scalar even when the scale is
+  channelwise.
+- The runner now uses channelwise scale with scalar DOBI-style clipping bounds
+  for HarmoQ linear layers before the next compute run.
+
 ## Stop Justification
 
 Not stopped.

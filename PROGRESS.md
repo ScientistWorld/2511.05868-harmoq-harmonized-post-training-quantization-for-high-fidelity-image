@@ -47,10 +47,25 @@ This keeps the workspace at `method_runs`: the paper's algorithm runs
 end-to-end and is numerically sane, but HarmoQ remains 0.017 dB below MinMax on
 the compact Set5 target.
 
+The fourth compute-node job tested per-channel clipping bounds together with
+per-channel HarmoQ scale. That variant was invalid for the released quantizer
+path and regressed badly:
+
+- Bicubic: 33.67 dB PSNR / 0.9369 SSIM.
+- SwinIR-light FP32: 38.16 dB PSNR / 0.9656 SSIM.
+- MinMax 2-bit: 33.98 dB PSNR / 0.9285 SSIM.
+- HarmoQ 2-bit: 29.86 dB PSNR / 0.7869 SSIM.
+
+Inspection of the released code showed that `FakeQuantizerBase` stores scalar
+lower/upper clipping parameters and DOBI returns scalar bounds. The runner now
+uses per-channel linear scale with scalar DOBI-style MSE clipping on the scaled
+activation and weight tensors.
+
 ## Remaining
 
-- Rerun the smoke job after switching HarmoQ linear layers to per-channel HSO
-  scale and clipping ranges, matching the released implementation's scale path.
+- Rerun the smoke job after switching HarmoQ linear layers to per-channel scale
+  with scalar DOBI-style clipping, matching the released implementation's scale
+  and quantizer path.
 - If the HarmoQ score is not above the simple MinMax baseline, continue
   diagnosing the quantization implementation before claiming `core_claim`.
 - After the compact Set5 x2 target works, possible extensions are additional
@@ -74,6 +89,10 @@ the compact Set5 target.
   runner now uses per-input-channel HarmoQ scales and clipping bounds for
   SwinIR linear layers, rather than one scalar per layer, to match the released
   code's `_calculate_scale_factor` behavior for `nn.Linear`.
+- The fourth smoke job showed that per-channel clipping bounds are not faithful
+  to the released quantizer implementation and collapse the compact Set5 run.
+  The runner now keeps clipping scalar while allowing the HarmoQ scale to be
+  channelwise.
 
 ## Deviations from Paper
 
@@ -91,6 +110,7 @@ the compact Set5 target.
 - The released HarmoQ code uses lower/upper clipping fake quantization. The
   compact runner follows that clipping form for the main experiment while
   retaining the paper's SRC, HSO, and ABR sequence.
-- The compact runner uses channelwise HSO only for HarmoQ linear layers. The
-  MinMax baseline remains scalar per layer so it continues to represent the
+- The compact runner uses channelwise scale only for HarmoQ linear layers. The
+  lower/upper clipping bounds stay scalar, matching the released fake quantizer.
+  The MinMax baseline remains scalar per layer so it continues to represent the
   simple baseline comparison rather than inheriting HarmoQ's scale balancing.
