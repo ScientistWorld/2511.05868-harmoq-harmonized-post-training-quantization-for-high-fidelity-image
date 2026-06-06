@@ -15,4 +15,4 @@
 - Fixed `scripts/run.sh` to run the complete reproduction pipeline through `scripts/reproduce.sh` instead of depending on cached outputs.
 
 ## Stop Justification
-- Completed at milestone `core_claim`. The compact reproduction demonstrates the central paper claim under the fixed 2-bit constraint; broader datasets, scale factors, and HAT-S remain documented as extensions.
+- Completed at milestone `core_claim`.
