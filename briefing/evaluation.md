@@ -13,14 +13,15 @@ for the targeted weights and activations.
 
 ## Baselines and Targets
 
-The compact benchmark reproduces the paper's Set5 x2 SwinIR-light setting.
-Paper-reported reference points are recorded in `scoring/reference.json`:
+The compact benchmark uses the fixed Set5 x2 lightweight super-resolution
+setting. Paper-reported reference points are recorded in
+`scoring/reference.json`:
 
-- Full-precision SwinIR-light establishes the quality upper reference.
+- The full-precision pretrained model establishes the quality upper reference.
 - Bicubic interpolation establishes a non-learned image-resizing baseline.
 - MinMax quantization establishes a simple 2-bit post-training quantization
   baseline.
-- HarmoQ is the proposed 2-bit quantized method target.
+- The paper's proposed 2-bit quantized method establishes the target reference.
 
 ## Evaluation Protocol
 

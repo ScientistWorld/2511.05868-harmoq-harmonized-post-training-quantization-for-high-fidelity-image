@@ -8,17 +8,17 @@ pretrained SR network is reduced to very low precision without full retraining.
 
 ## Core Contribution
 
-The paper's contribution is a calibration procedure for low-bit SR
-quantization. A scientist improving this benchmark should work on calibration,
-clipping, scaling, or residual correction for quantized SR layers.
+The paper's contribution is a post-training procedure for low-bit SR
+quantization. A scientist improving this benchmark should work on ways to set,
+adapt, or compensate quantization parameters for the fixed pretrained SR model.
 
 ## Approach Scope
 
-In-scope work may change how calibration data is used, how clipping boundaries
-are optimized, how quantization error is modeled, or how residual corrections
-are estimated. It may also improve the numerical implementation of quantized
-linear layers, as long as the result remains a post-training quantization
-method for the fixed SR model.
+In-scope work may change how calibration data is used, how quantization ranges
+are selected, how quantization error is modeled, or how low-precision layer
+outputs are corrected. It may also improve the numerical implementation of
+quantized operations, as long as the result remains a post-training
+quantization method for the fixed SR model.
 
 ## Out of Bounds
 

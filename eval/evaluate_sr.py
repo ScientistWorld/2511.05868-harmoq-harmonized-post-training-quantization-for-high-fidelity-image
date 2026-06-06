@@ -39,6 +39,10 @@ def psnr(pred: np.ndarray, target: np.ndarray) -> float:
     return 20.0 * math.log10(255.0 / math.sqrt(mse))
 
 
+def mae(pred: np.ndarray, target: np.ndarray) -> float:
+    return float(np.mean(np.abs(pred - target)))
+
+
 def score_run(run_dir: Path, dataset: Path, crop: int = 2) -> Tuple[Dict[str, float], Dict[str, float]]:
     image_dir = run_dir / "images"
     meta_path = run_dir / "metadata.json"
@@ -58,11 +62,14 @@ def score_run(run_dir: Path, dataset: Path, crop: int = 2) -> Tuple[Dict[str, fl
             {
                 "psnr": psnr(pred, gt),
                 "ssim": float(structural_similarity(gt, pred, data_range=255.0)),
+                "y_mae": mae(pred, gt),
             }
         )
     avg = {
         "psnr": float(np.mean([v["psnr"] for v in values])),
         "ssim": float(np.mean([v["ssim"] for v in values])),
+        "y_mae": float(np.mean([v["y_mae"] for v in values])),
+        "worst_image_psnr": float(min(v["psnr"] for v in values)),
         "bit_width": float(meta.get("bits", 32)),
     }
     return avg, meta

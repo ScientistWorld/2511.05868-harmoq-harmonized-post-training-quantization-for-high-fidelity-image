@@ -19,5 +19,10 @@
 - Restored `scripts/run.sh` to call `scripts/reproduce.sh`; the split evaluators remain separate diagnostics.
 - Kept `core_claim` based on the packaged full-reproduction job `55e09839-200`: HarmoQ 35.54 dB / 0.9435 SSIM vs MinMax 33.98 dB / 0.9285 SSIM at fixed 2-bit precision.
 
+### [2026-06-06 13:05] - core_claim
+- Completed final verification for gym readiness.
+- Cleaned method-agnostic documentation and aligned `scores.json` with all nonzero scoring metrics.
+- Confirmed `python validate.py --compare` passes after the verification fixes.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.

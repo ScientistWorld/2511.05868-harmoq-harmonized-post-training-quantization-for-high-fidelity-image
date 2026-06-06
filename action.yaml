@@ -3,4 +3,4 @@ action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Core claim reproduced and packaged. Final audit restored scripts/run.sh to execute scripts/reproduce.sh end-to-end; optional train/test evaluators remain separate diagnostics."
+notes: "Final verification passed; method-agnostic docs and scored metrics are aligned, and validate.py --compare passes."
