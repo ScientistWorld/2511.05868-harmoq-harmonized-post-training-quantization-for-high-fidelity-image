@@ -108,6 +108,15 @@ full-reproduction compute job (`55e09839-200`) is still the milestone evidence:
 it regenerated bicubic, FP32, MinMax, and HarmoQ artifacts in the packaged
 container and passed `python validate.py --compare`.
 
+The final independent audit on 2026-06-06 re-ran `python validate.py --compare`
+locally and checked the latest packaged job evidence. The `55e09839-200` job
+ran `scripts/run.sh` in the container, delegated to `scripts/reproduce.sh`,
+regenerated artifacts, and validated HarmoQ at 35.54 dB PSNR / 0.9435 SSIM
+against MinMax at 33.98 dB PSNR / 0.9285 SSIM under the same 2-bit constraint.
+A parallel read-only contract review found no blocking violations: `eval/`
+scores output images without importing `method/`, scoring targets are aligned,
+and the main run entrypoint is end-to-end.
+
 ## Remaining
 
 - Possible extensions are additional scale factors, datasets, HAT-S, and
@@ -151,6 +160,10 @@ container and passed `python validate.py --compare`.
   evaluate cached artifacts again. The primary job entrypoint has been restored
   to the end-to-end reproduction script; `scripts/evaluate_train.sh` and
   `scripts/evaluate_test.sh` are retained only as extra diagnostics.
+- Final audit note: `scripts/method.sh` scores all standard runs and therefore
+  assumes baseline outputs exist. The supported entrypoint remains
+  `scripts/reproduce.sh`, which generates those baselines before invoking the
+  method.
 
 ## Deviations from Paper
 

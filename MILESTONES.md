@@ -24,5 +24,10 @@
 - Cleaned method-agnostic documentation and aligned `scores.json` with all nonzero scoring metrics.
 - Confirmed `python validate.py --compare` passes after the verification fixes.
 
+### [2026-06-06 13:06] - core_claim
+- Re-ran final local validation and a parallel read-only contract audit.
+- Confirmed the latest packaged end-to-end job `55e09839-200` supports the compact core claim: HarmoQ 35.54 dB PSNR / 0.9435 SSIM versus MinMax 33.98 dB PSNR / 0.9285 SSIM at fixed 2-bit precision.
+- Confirmed `scripts/run.sh` calls `scripts/reproduce.sh`, `eval/` remains method-independent, and `python validate.py --compare` passes.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.
