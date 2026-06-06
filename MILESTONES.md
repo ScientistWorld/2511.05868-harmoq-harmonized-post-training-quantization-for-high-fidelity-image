@@ -10,6 +10,9 @@
 - Downloaded Set5 x2 and the released SwinIR-light x2 checkpoint.
 - Implemented the compact SRC, HSO, and ABR runner plus method-agnostic
   evaluation, but compute-node execution is not yet verified.
+- Audit fix: changed the runner from identity-projection/linear-only
+  quantization to Laplacian-projected SRC over both linear and convolution
+  layers.
 
 ## Stop Justification
 

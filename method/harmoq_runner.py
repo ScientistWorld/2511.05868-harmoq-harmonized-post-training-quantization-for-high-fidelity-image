@@ -19,7 +19,7 @@ import math
 import random
 import sys
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Tuple, Union
 
 import numpy as np
 import torch
@@ -35,21 +35,28 @@ if str(METHOD_DIR) not in sys.path:
 from basicsr.archs.swinir_arch import SwinIR  # noqa: E402
 
 
+def symmetric_bound(lower: torch.Tensor, upper: torch.Tensor) -> torch.Tensor:
+    return torch.maximum(lower.abs(), upper.abs()).clamp_min(1e-6)
+
+
 def quantize_ste(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
-    lower = torch.minimum(lower, upper - 1e-6)
-    upper = torch.maximum(upper, lower + 1e-6)
-    scale = (upper - lower) / float(2**bits - 1)
-    clipped = torch.clamp(x, min=lower.item(), max=upper.item())
-    rounded = torch.round((clipped - lower) / scale)
-    quant = rounded * scale + lower
+    bound = symmetric_bound(lower, upper)
+    qmax = float(2 ** (bits - 1) - 1)
+    qmin = -float(2 ** (bits - 1))
+    scale = bound / qmax
+    clipped = torch.clamp(x, min=(qmin * scale).item(), max=(qmax * scale).item())
+    rounded = torch.clamp(torch.round(clipped / scale), qmin, qmax)
+    quant = rounded * scale
     return x + (quant - x).detach()
 
 
 def quantize_plain(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
-    lower = torch.minimum(lower, upper - 1e-6)
-    upper = torch.maximum(upper, lower + 1e-6)
-    scale = (upper - lower) / float(2**bits - 1)
-    return torch.round((torch.clamp(x, min=lower.item(), max=upper.item()) - lower) / scale) * scale + lower
+    bound = symmetric_bound(lower, upper)
+    qmax = float(2 ** (bits - 1) - 1)
+    qmin = -float(2 ** (bits - 1))
+    scale = bound / qmax
+    clipped = torch.clamp(x, min=(qmin * scale).item(), max=(qmax * scale).item())
+    return torch.clamp(torch.round(clipped / scale), qmin, qmax) * scale
 
 
 class HarmoQLinear(nn.Module):
@@ -98,13 +105,44 @@ class HarmoQLinear(nn.Module):
 
     def apply_hso(self) -> None:
         with torch.no_grad():
-            rx = (self.act_upper - self.act_lower).abs().clamp_min(1e-8)
-            rw = (self.weight_upper - self.weight_lower).abs().clamp_min(1e-8)
+            rx = (2.0 * symmetric_bound(self.act_lower, self.act_upper)).clamp_min(1e-8)
+            rw = (2.0 * symmetric_bound(self.weight_lower, self.weight_upper)).clamp_min(1e-8)
             # Equation (6). For equal bit-widths the integer factors cancel, but
             # they are kept here to match the paper's computation.
             numerator = rx * (2**self.bits - 1)
             denominator = rw * (2**self.bits - 1)
             self.scale.copy_(torch.sqrt(numerator / denominator).clamp(0.1, 10.0))
+
+    def laplacian_projection(self, channels: int) -> torch.Tensor:
+        energies = []
+        for t in self.inputs:
+            if t.ndim < 3:
+                continue
+            # Linear layers in SwinIR receive token tensors (..., C). The
+            # Laplacian is applied across token structure and summarized per
+            # channel to produce the structural projection H used by SRC.
+            x = t.float().reshape(-1, t.shape[-2], t.shape[-1]).transpose(1, 2)
+            n_tokens = x.shape[-1]
+            side = int(math.sqrt(n_tokens))
+            if side * side == n_tokens and side >= 3:
+                grid = x.reshape(-1, channels, side, side)
+                lap = (
+                    -4.0 * grid[:, :, 1:-1, 1:-1]
+                    + grid[:, :, :-2, 1:-1]
+                    + grid[:, :, 2:, 1:-1]
+                    + grid[:, :, 1:-1, :-2]
+                    + grid[:, :, 1:-1, 2:]
+                )
+                energies.append(lap.square().mean(dim=(0, 2, 3)))
+            elif n_tokens >= 3:
+                lap = x[:, :, :-2] - 2.0 * x[:, :, 1:-1] + x[:, :, 2:]
+                energies.append(lap.square().mean(dim=(0, 2)))
+        if not energies:
+            return torch.eye(channels, dtype=torch.float32)
+        diag = torch.stack(energies).mean(dim=0).sqrt()
+        diag = diag / diag.mean().clamp_min(1e-6)
+        diag = diag.clamp(0.25, 4.0)
+        return torch.diag(diag)
 
     def apply_src(self, lam: float = 1e-2, max_rows: int = 4096) -> None:
         if not self.inputs:
@@ -119,12 +157,11 @@ class HarmoQLinear(nn.Module):
         n = float(x.shape[0])
         sigma_xx = (x.T @ x) / n
         sigma_delta_x = (delta_x.T @ x) / n
+        h = self.laplacian_projection(sigma_xx.shape[0])
         eye = torch.eye(sigma_xx.shape[0], dtype=torch.float32)
-        # H is identity for token-channel structural subspace. The SwinIR
-        # spatial structure enters through windowed attention features; using
-        # identity here preserves the paper's closed-form SRC computation for
-        # each projected channel subspace without changing backbone topology.
-        correction_right = torch.linalg.solve(sigma_xx + lam * eye, sigma_delta_x.T).T
+        structural_cov = h @ sigma_xx @ h.T
+        residual_cov = sigma_delta_x @ h.T
+        correction_right = torch.linalg.solve(structural_cov + lam * eye, residual_cov.T).T
         delta_w = -self.weight.detach().cpu().float() @ correction_right
         with torch.no_grad():
             self.weight.add_(delta_w.to(self.weight.device, dtype=self.weight.dtype))
@@ -156,15 +193,162 @@ class HarmoQLinear(nn.Module):
                 self.weight_upper.copy_(mid + 5e-3)
 
 
-def replace_linear_modules(module: nn.Module, bits: int) -> List[HarmoQLinear]:
-    layers: List[HarmoQLinear] = []
+class HarmoQConv2d(nn.Module):
+    """Conv2d layer with the same HarmoQ calibration steps."""
+
+    def __init__(self, conv: nn.Conv2d, bits: int):
+        super().__init__()
+        if conv.groups != 1:
+            raise ValueError("HarmoQConv2d currently supports non-grouped convolutions only")
+        self.weight = nn.Parameter(conv.weight.detach().clone())
+        self.bias = None if conv.bias is None else nn.Parameter(conv.bias.detach().clone())
+        self.stride = conv.stride
+        self.padding = conv.padding
+        self.dilation = conv.dilation
+        self.groups = conv.groups
+        self.bits = bits
+        self.act_lower = nn.Parameter(torch.tensor(-1.0))
+        self.act_upper = nn.Parameter(torch.tensor(1.0))
+        self.weight_lower = nn.Parameter(torch.tensor(-1.0))
+        self.weight_upper = nn.Parameter(torch.tensor(1.0))
+        self.register_buffer("scale", torch.tensor(1.0))
+        self.quant_enabled = False
+        self.collect_enabled = False
+        self.inputs: List[torch.Tensor] = []
+        self.outputs: List[torch.Tensor] = []
+        self.src_update_norm = 0.0
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.collect_enabled:
+            y = F.conv2d(x, self.weight, self.bias, self.stride, self.padding, self.dilation, self.groups)
+            self.inputs.append(x.detach().cpu())
+            self.outputs.append(y.detach().cpu())
+            return y
+        if not self.quant_enabled:
+            return F.conv2d(x, self.weight, self.bias, self.stride, self.padding, self.dilation, self.groups)
+        s = self.scale.to(device=x.device, dtype=x.dtype).clamp(0.1, 10.0)
+        x_q = quantize_ste(x / s, self.act_lower, self.act_upper, self.bits) * s
+        w_q = quantize_ste(self.weight * s, self.weight_lower, self.weight_upper, self.bits) / s
+        return F.conv2d(x_q, w_q, self.bias, self.stride, self.padding, self.dilation, self.groups)
+
+    def init_minmax(self) -> None:
+        if not self.inputs:
+            return
+        x = torch.cat([t.reshape(-1) for t in self.inputs], dim=0)
+        with torch.no_grad():
+            self.act_lower.copy_(x.min())
+            self.act_upper.copy_(x.max())
+            self.weight_lower.copy_(self.weight.min())
+            self.weight_upper.copy_(self.weight.max())
+
+    def apply_hso(self) -> None:
+        with torch.no_grad():
+            rx = (2.0 * symmetric_bound(self.act_lower, self.act_upper)).clamp_min(1e-8)
+            rw = (2.0 * symmetric_bound(self.weight_lower, self.weight_upper)).clamp_min(1e-8)
+            numerator = rx * (2**self.bits - 1)
+            denominator = rw * (2**self.bits - 1)
+            self.scale.copy_(torch.sqrt(numerator / denominator).clamp(0.1, 10.0))
+
+    def _cols(self, x: torch.Tensor) -> torch.Tensor:
+        return F.unfold(
+            x,
+            kernel_size=self.weight.shape[-2:],
+            dilation=self.dilation,
+            padding=self.padding,
+            stride=self.stride,
+        ).transpose(1, 2).reshape(-1, self.weight.shape[1] * self.weight.shape[2] * self.weight.shape[3])
+
+    def laplacian_projection(self, dim: int) -> torch.Tensor:
+        energies = []
+        for t in self.inputs:
+            x = t.float()
+            if x.shape[-2] >= 3 and x.shape[-1] >= 3:
+                lap = (
+                    -4.0 * x[:, :, 1:-1, 1:-1]
+                    + x[:, :, :-2, 1:-1]
+                    + x[:, :, 2:, 1:-1]
+                    + x[:, :, 1:-1, :-2]
+                    + x[:, :, 1:-1, 2:]
+                )
+                energies.append(lap.square().mean(dim=(0, 2, 3)))
+        if not energies:
+            return torch.eye(dim, dtype=torch.float32)
+        channel_diag = torch.stack(energies).mean(dim=0).sqrt()
+        channel_diag = channel_diag / channel_diag.mean().clamp_min(1e-6)
+        channel_diag = channel_diag.clamp(0.25, 4.0)
+        kernel_repeats = self.weight.shape[2] * self.weight.shape[3]
+        diag = channel_diag.repeat_interleave(kernel_repeats)
+        return torch.diag(diag)
+
+    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096) -> None:
+        if not self.inputs:
+            return
+        x = torch.cat([self._cols(t.float()) for t in self.inputs], dim=0)
+        q_inputs = [
+            quantize_plain(t.float() / self.scale.detach().cpu().clamp(0.1, 10.0), self.act_lower.detach().cpu(), self.act_upper.detach().cpu(), self.bits)
+            * self.scale.detach().cpu().clamp(0.1, 10.0)
+            for t in self.inputs
+        ]
+        x_q = torch.cat([self._cols(t.float()) for t in q_inputs], dim=0)
+        if x.shape[0] > max_rows:
+            idx = torch.linspace(0, x.shape[0] - 1, steps=max_rows).long()
+            x = x[idx]
+            x_q = x_q[idx]
+        delta_x = x_q - x
+        n = float(x.shape[0])
+        sigma_xx = (x.T @ x) / n
+        sigma_delta_x = (delta_x.T @ x) / n
+        h = self.laplacian_projection(sigma_xx.shape[0])
+        eye = torch.eye(sigma_xx.shape[0], dtype=torch.float32)
+        structural_cov = h @ sigma_xx @ h.T
+        residual_cov = sigma_delta_x @ h.T
+        correction_right = torch.linalg.solve(structural_cov + lam * eye, residual_cov.T).T
+        w_flat = self.weight.detach().cpu().float().reshape(self.weight.shape[0], -1)
+        delta_w = -w_flat @ correction_right
+        with torch.no_grad():
+            self.weight.add_(delta_w.reshape_as(self.weight).to(self.weight.device, dtype=self.weight.dtype))
+            self.src_update_norm = float(delta_w.norm() / (w_flat.norm() + 1e-12))
+
+    def abr_step_loss(self) -> torch.Tensor:
+        if not self.inputs:
+            return torch.tensor(0.0, device=self.weight.device)
+        idx = random.randrange(len(self.inputs))
+        x = self.inputs[idx].to(self.weight.device)
+        y = self.outputs[idx].to(self.weight.device)
+        s = self.scale.to(x.device).clamp(0.1, 10.0)
+        x_q = quantize_ste(x / s, self.act_lower, self.act_upper, self.bits) * s
+        w_q = quantize_ste(self.weight * s, self.weight_lower, self.weight_upper, self.bits) / s
+        pred = F.conv2d(x_q, w_q, self.bias, self.stride, self.padding, self.dilation, self.groups)
+        return F.mse_loss(pred, y)
+
+    def project_bounds(self) -> None:
+        with torch.no_grad():
+            if self.act_upper <= self.act_lower + 1e-5:
+                mid = (self.act_upper + self.act_lower) / 2
+                self.act_lower.copy_(mid - 5e-3)
+                self.act_upper.copy_(mid + 5e-3)
+            if self.weight_upper <= self.weight_lower + 1e-5:
+                mid = (self.weight_upper + self.weight_lower) / 2
+                self.weight_lower.copy_(mid - 5e-3)
+                self.weight_upper.copy_(mid + 5e-3)
+
+
+HarmoQLayer = Union[HarmoQLinear, HarmoQConv2d]
+
+
+def replace_quant_modules(module: nn.Module, bits: int) -> List[HarmoQLayer]:
+    layers: List[HarmoQLayer] = []
     for name, child in list(module.named_children()):
         if isinstance(child, nn.Linear):
             q = HarmoQLinear(child, bits)
             setattr(module, name, q)
             layers.append(q)
+        elif isinstance(child, nn.Conv2d):
+            q = HarmoQConv2d(child, bits)
+            setattr(module, name, q)
+            layers.append(q)
         else:
-            layers.extend(replace_linear_modules(child, bits))
+            layers.extend(replace_quant_modules(child, bits))
     return layers
 
 
@@ -178,7 +362,7 @@ def save_rgb(tensor: torch.Tensor, path: Path) -> None:
     Image.fromarray(np.round(arr * 255.0).astype(np.uint8)).save(path)
 
 
-def load_model(checkpoint: Path, bits: int, device: torch.device) -> Tuple[nn.Module, List[HarmoQLinear]]:
+def load_model(checkpoint: Path, bits: int, device: torch.device) -> Tuple[nn.Module, List[HarmoQLayer]]:
     model = SwinIR(
         upscale=2,
         img_size=64,
@@ -193,7 +377,7 @@ def load_model(checkpoint: Path, bits: int, device: torch.device) -> Tuple[nn.Mo
     state = torch.load(checkpoint, map_location="cpu")
     params = state.get("params", state.get("params_ema", state))
     model.load_state_dict(params, strict=True)
-    layers = replace_linear_modules(model, bits)
+    layers = replace_quant_modules(model, bits)
     model.to(device).eval()
     return model, layers
 
@@ -217,7 +401,7 @@ def run_model(model: nn.Module, lq: torch.Tensor, device: torch.device) -> torch
     return out
 
 
-def collect_calibration(model: nn.Module, layers: Iterable[HarmoQLinear], lr_paths: List[Path], device: torch.device) -> None:
+def collect_calibration(model: nn.Module, layers: Iterable[HarmoQLayer], lr_paths: List[Path], device: torch.device) -> None:
     for layer in layers:
         layer.collect_enabled = True
         layer.quant_enabled = False
@@ -227,7 +411,7 @@ def collect_calibration(model: nn.Module, layers: Iterable[HarmoQLinear], lr_pat
         layer.collect_enabled = False
 
 
-def configure_quantization(layers: List[HarmoQLinear], mode: str, abr_iters: int, device: torch.device) -> Dict[str, float]:
+def configure_quantization(layers: List[HarmoQLayer], mode: str, abr_iters: int, device: torch.device) -> Dict[str, float]:
     for layer in layers:
         layer.init_minmax()
         if mode == "harmoq":
@@ -254,8 +438,12 @@ def configure_quantization(layers: List[HarmoQLinear], mode: str, abr_iters: int
 
     src_norms = [layer.src_update_norm for layer in layers if layer.src_update_norm > 0]
     scales = [float(layer.scale.detach().cpu()) for layer in layers]
+    linear_count = sum(isinstance(layer, HarmoQLinear) for layer in layers)
+    conv_count = sum(isinstance(layer, HarmoQConv2d) for layer in layers)
     return {
-        "quantized_linear_layers": float(len(layers)),
+        "quantized_layers": float(len(layers)),
+        "quantized_linear_layers": float(linear_count),
+        "quantized_conv_layers": float(conv_count),
         "mean_src_relative_update_norm": float(np.mean(src_norms)) if src_norms else 0.0,
         "mean_hso_scale": float(np.mean(scales)) if scales else 1.0,
     }

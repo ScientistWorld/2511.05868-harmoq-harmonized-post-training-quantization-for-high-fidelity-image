@@ -8,7 +8,7 @@
   SwinIR-light x2 checkpoint.
 - Copied the official HarmoQ/SwinIR repository architecture code into
   `method/` and added a compact runner that applies SRC, HSO, and ABR to
-  SwinIR linear layers.
+  SwinIR linear and convolution layers.
 - Added method-agnostic PSNR/SSIM evaluation in `eval/` and a bicubic baseline
   in `baseline/`.
 
@@ -39,8 +39,8 @@ full-precision SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts and write
 - The paper calibrates on a larger training/calibration distribution. The first
   compact reproduction uses Set5 LR images as calibration data to keep the
   smoke job small and self-contained. This changes scale, not the PTQ procedure.
-- The compact runner applies the SRC closed-form update in each SwinIR linear
-  layer's token-channel subspace with identity structural projection. The paper
-  presents SRC with a Laplacian structural operator. This is documented as a
-  compact implementation choice for the first job; if results are weak, adding
-  the full spatial Laplacian projection is the next priority.
+- The compact runner applies the SRC closed-form update with a Laplacian
+  structural projection derived from calibration activations. For transformer
+  token tensors this projection is summarized per channel, and for convolution
+  layers it is expanded across the flattened kernel dimensions. This preserves
+  the paper's SRC computation while keeping the compact run tractable.

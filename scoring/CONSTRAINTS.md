@@ -17,9 +17,9 @@ provided or fetched by this workspace unless a new experiment name is added.
 ## Precision
 
 For methods reported under `swinir_light_set5_x2_2bit`, the targeted
-quantized linear operations must use 2-bit weights and activations. Reporting a
-larger bit width under the same experiment breaks the constraint even if PSNR is
-higher.
+quantized linear and convolution operations must use 2-bit weights and
+activations. Reporting a larger bit width under the same experiment breaks the
+constraint even if PSNR is higher.
 
 ## Evaluation
 

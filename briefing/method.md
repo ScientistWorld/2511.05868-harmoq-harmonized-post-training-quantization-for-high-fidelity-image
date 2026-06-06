@@ -17,13 +17,14 @@ full-precision super-resolution model:
    weight update to compensate for the expected error.
 2. Harmonized Scale Optimization chooses a scaling factor that balances the
    effective quantization intervals of activations and weights before each
-   quantized linear operation.
+   quantized operation.
 3. Adaptive Boundary Refinement optimizes clipping boundaries with projected
    gradient updates so the quantized layer output remains close to the
    full-precision output.
 
 The reproduction implements these three computations for SwinIR-light x2
-linear layers and evaluates the resulting quantized model on Set5.
+linear and convolution layers and evaluates the resulting quantized model on
+Set5.
 
 ## Main Claims
 
