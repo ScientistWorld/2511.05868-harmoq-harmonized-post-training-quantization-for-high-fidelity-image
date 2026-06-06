@@ -91,6 +91,15 @@ passed `python validate.py --compare`. The validated scores remained:
 This confirms that the restored `core_claim` milestone is supported by the
 packaged environment, not just by the login-node state.
 
+The 2026-06-06 continuation audit re-read `method/`, `eval/`, scripts,
+briefing, scoring, and environment files. The implementation is a real HarmoQ
+PTQ reproduction rather than a surrogate: SRC, HSO, and ABR are identifiable in
+`method/harmoq_runner.py`, while `eval/evaluate_sr.py` independently scores
+generated image artifacts. `python validate.py --compare` passed locally with
+the same scores above. One packaging issue was fixed: `scripts/run.sh` now calls
+`scripts/reproduce.sh`, so a submitted job regenerates outputs end-to-end
+instead of only re-scoring cached `outputs/`.
+
 ## Remaining
 
 - Possible extensions are additional scale factors, datasets, HAT-S, and
@@ -127,6 +136,9 @@ packaged environment, not just by the login-node state.
 - The continuation audit exposed no code or scoring issue. The earlier
   login-node evaluator failure was due to missing local Python packages; the
   container includes the required dependencies and validates successfully.
+- The 2026-06-06 continuation audit found one job-entrypoint packaging weakness:
+  `scripts/run.sh` did not regenerate artifacts. It now delegates to
+  `scripts/reproduce.sh`.
 
 ## Deviations from Paper
 
