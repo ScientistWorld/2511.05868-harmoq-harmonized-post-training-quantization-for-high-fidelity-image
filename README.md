@@ -99,26 +99,31 @@ for later runs.
 
 ## Metrics
 
-Image quality is measured with PSNR and SSIM on the luminance channel. The
-prediction and ground-truth RGB images are converted to Y using the standard
-super-resolution convention, then a border equal to the scale factor is cropped
-before scoring.
+Image quality is measured on the luminance channel. The prediction and
+ground-truth RGB images are converted to Y using the standard super-resolution
+convention, then a border equal to the scale factor is cropped before scoring.
 
-Higher PSNR and higher SSIM are better. Bit width is tracked as a constraint:
-for the main compact reproduction, quantized methods must use 2-bit precision
-for the targeted weights and activations.
+The primary metric is mean PSNR, with SSIM as the main structural quality
+metric. The evaluator also reports mean absolute luminance error (`y_mae`) and
+the lowest per-image PSNR (`worst_image_psnr`) so a method cannot improve only
+the average while leaving broad artifacts or a badly failed image. Higher PSNR,
+SSIM, and worst-image PSNR are better; lower luminance error is better.
+
+Bit width is tracked as a constraint: for the main compact benchmark,
+quantized methods must use 2-bit precision for the targeted weights and
+activations.
 
 ## Baselines and Targets
 
-The compact benchmark uses the fixed Set5 x2 lightweight super-resolution
+The compact benchmark uses a fixed Set5 x2 lightweight super-resolution
 setting. Paper-reported reference points are recorded in
-`scoring/reference.json`:
+`scoring/reference.json` for context:
 
 - The full-precision pretrained model establishes the quality upper reference.
 - Bicubic interpolation establishes a non-learned image-resizing baseline.
 - MinMax quantization establishes a simple 2-bit post-training quantization
   baseline.
-- The paper's proposed 2-bit quantized method establishes the target reference.
+- The paper's proposed 2-bit quantized result establishes the target reference.
 
 ## Evaluation Protocol
 
@@ -377,6 +382,41 @@ method can be scored if it follows the same artifact format.
 - Completed final verification for gym readiness.
 - Cleaned method-agnostic documentation and aligned `scores.json` with all nonzero scoring metrics.
 - Confirmed `python validate.py --compare` passes after the verification fixes.
+
+</details>
+
+### Iteration 9: gpt-5.5 (verifier)
+- **Milestone**: `core_claim` | **Status**: done
+- **Working time**: 7m | **GPU**: 0.0h
+- **Jobs**: 8 total (6 completed, 2 failed)
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-06-06 12:32] - core_claim
+- Implemented and validated the paper's HarmoQ computation on the compact SwinIR-light Set5 x2 target: structural residual calibration, harmonized scale optimization, and adaptive boundary refinement.
+- Reproduced a 2-bit quality gain over the MinMax 2-bit baseline: HarmoQ reached 35.54 dB PSNR / 0.9435 SSIM versus MinMax at 33.98 dB PSNR / 0.9285 SSIM.
+- Verified the reusable evaluator with `python validate.py --compare`; `eval/` remains separated from `method/`.
+
+### [2026-06-06 12:34] - core_claim
+- Audited the continuation workspace from the reset `method_runs` milestone and found the HarmoQ implementation and evaluator trustworthy enough to restore `core_claim`.
+- Confirmed `python validate.py --compare` passes and reproduced scores remain plausible against `scoring/reference.json`.
+- Fixed `scripts/run.sh` to run the complete reproduction pipeline through `scripts/reproduce.sh` instead of depending on cached outputs.
+
+### [2026-06-06 12:50] - core_claim
+- Re-audited the final job entrypoint after the optional train/test split was added.
+- Restored `scripts/run.sh` to call `scripts/reproduce.sh`; the split evaluators remain separate diagnostics.
+- Kept `core_claim` based on the packaged full-reproduction job `55e09839-200`: HarmoQ 35.54 dB / 0.9435 SSIM vs MinMax 33.98 dB / 0.9285 SSIM at fixed 2-bit precision.
+
+### [2026-06-06 13:05] - core_claim
+- Completed final verification for gym readiness.
+- Cleaned method-agnostic documentation and aligned `scores.json` with all nonzero scoring metrics.
+- Confirmed `python validate.py --compare` passes after the verification fixes.
+
+### [2026-06-06 13:06] - core_claim
+- Re-ran final local validation and a parallel read-only contract audit.
+- Confirmed the latest packaged end-to-end job `55e09839-200` supports the compact core claim: HarmoQ 35.54 dB PSNR / 0.9435 SSIM versus MinMax 33.98 dB PSNR / 0.9285 SSIM at fixed 2-bit precision.
+- Confirmed `scripts/run.sh` calls `scripts/reproduce.sh`, `eval/` remains method-independent, and `python validate.py --compare` passes.
 
 </details>
 
