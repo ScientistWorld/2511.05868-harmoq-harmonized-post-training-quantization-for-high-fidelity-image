@@ -66,7 +66,8 @@ def mse_clipping_bounds(x: torch.Tensor, bits: int, steps: int = 80, max_values:
     """Scalar DOBI-style clipping search used by the released quantizer code."""
     flat = x.detach().float().reshape(-1).cpu()
     if flat.numel() > max_values:
-        idx = torch.linspace(0, flat.numel() - 1, steps=max_values).long()
+        idx = torch.linspace(0, flat.numel() - 1, steps=max_values).round().long()
+        idx = idx.clamp_(0, flat.numel() - 1)
         flat = flat[idx]
     min_value = flat.min()
     max_value = flat.max()

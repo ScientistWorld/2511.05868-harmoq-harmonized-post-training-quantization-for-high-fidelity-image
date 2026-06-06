@@ -61,6 +61,11 @@ lower/upper clipping parameters and DOBI returns scalar bounds. The runner now
 uses per-channel linear scale with scalar DOBI-style MSE clipping on the scaled
 activation and weight tensors.
 
+The fifth compute-node job failed before producing HarmoQ outputs. The baseline
+artifacts were regenerated successfully, but the DOBI-style clipping sampler
+constructed an out-of-bounds index when subsampling very large activation
+tensors. The sampler now rounds and clamps sampled indices before indexing.
+
 ## Remaining
 
 - Rerun the smoke job after switching HarmoQ linear layers to per-channel scale
@@ -93,6 +98,8 @@ activation and weight tensors.
   to the released quantizer implementation and collapse the compact Set5 run.
   The runner now keeps clipping scalar while allowing the HarmoQ scale to be
   channelwise.
+- The fifth smoke job exposed an implementation bug in activation subsampling
+  for scalar MSE clipping. The index generation is now bounded explicitly.
 
 ## Deviations from Paper
 

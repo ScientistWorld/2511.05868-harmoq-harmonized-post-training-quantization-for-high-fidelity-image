@@ -42,6 +42,13 @@
 - The runner now uses channelwise scale with scalar DOBI-style clipping bounds
   for HarmoQ linear layers before the next compute run.
 
+### [2026-06-06 12:21] - method_runs
+- Compute job `a458d08c-e75` failed during HarmoQ calibration after regenerating
+  Bicubic, FP32, and MinMax outputs.
+- Root cause: the scalar MSE clipping sampler generated one out-of-bounds index
+  while subsampling a large activation tensor.
+- Fixed the sampler by rounding and clamping sampled indices before indexing.
+
 ## Stop Justification
 
 Not stopped.

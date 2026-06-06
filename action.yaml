@@ -2,4 +2,4 @@ action: submit
 gpus: 1
 test: true
 milestone: method_runs
-notes: "Rerun compact Set5 x2 reproduction with corrected channelwise-scale HarmoQ: scalar DOBI-style clipping bounds on scaled tensors and MSE weight-bound refresh after SRC."
+notes: "Retry corrected channelwise-scale HarmoQ after fixing DOBI-style clipping subsampling index bounds."
