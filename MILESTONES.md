@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: method_runs**
+**Current: core_claim**
 
 ## Progress Log
 
@@ -48,6 +48,14 @@
 - Root cause: the scalar MSE clipping sampler generated one out-of-bounds index
   while subsampling a large activation tensor.
 - Fixed the sampler by rounding and clamping sampled indices before indexing.
+
+### [2026-06-06 12:25] - core_claim
+- Compute job `44015e69-69d` completed successfully and passed
+  `python validate.py --compare`.
+- HarmoQ scored 35.54 dB PSNR / 0.9435 SSIM at 2-bit on SwinIR-light Set5 x2.
+- The MinMax 2-bit baseline scored 33.98 dB PSNR / 0.9285 SSIM, so the
+  reproduced SRC+HSO+ABR method improves quality while preserving the same
+  low-bit constraint.
 
 ## Stop Justification
 

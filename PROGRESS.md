@@ -66,15 +66,23 @@ artifacts were regenerated successfully, but the DOBI-style clipping sampler
 constructed an out-of-bounds index when subsampling very large activation
 tensors. The sampler now rounds and clamps sampled indices before indexing.
 
+The sixth compute-node job completed successfully and reproduces the core
+claim on the compact Set5 x2 target:
+
+- Bicubic: 33.67 dB PSNR / 0.9369 SSIM.
+- SwinIR-light FP32: 38.16 dB PSNR / 0.9656 SSIM.
+- MinMax 2-bit: 33.98 dB PSNR / 0.9285 SSIM.
+- HarmoQ 2-bit: 35.54 dB PSNR / 0.9435 SSIM.
+
+This reaches `core_claim`: the implemented SRC+HSO+ABR pipeline improves the
+2-bit SwinIR-light result by 1.56 dB over the MinMax 2-bit baseline while
+holding the bit-width constraint fixed.
+
 ## Remaining
 
-- Rerun the smoke job after switching HarmoQ linear layers to per-channel scale
-  with scalar DOBI-style clipping, matching the released implementation's scale
-  and quantizer path.
-- If the HarmoQ score is not above the simple MinMax baseline, continue
-  diagnosing the quantization implementation before claiming `core_claim`.
-- After the compact Set5 x2 target works, possible extensions are additional
-  scale factors, datasets, HAT-S, and component ablations.
+- Possible extensions are additional scale factors, datasets, HAT-S, and
+  component ablations. These were not run because the compact Set5 x2 target
+  already demonstrates the central method under the available budget.
 
 ## Issues
 
@@ -100,6 +108,9 @@ tensors. The sampler now rounds and clamps sampled indices before indexing.
   channelwise.
 - The fifth smoke job exposed an implementation bug in activation subsampling
   for scalar MSE clipping. The index generation is now bounded explicitly.
+- The sixth smoke job validates the final compact configuration: channelwise
+  scale, scalar DOBI-style clipping, SRC capped at 0.03 relative update norm,
+  and 40 ABR iterations.
 
 ## Deviations from Paper
 
