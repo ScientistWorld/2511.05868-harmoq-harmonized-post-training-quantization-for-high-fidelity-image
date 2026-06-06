@@ -2,41 +2,40 @@
 
 ## Initial Assessment
 
-The workspace started at `core_claim` with a working compact reproduction and
-prior compute-job evidence. The claimed milestone is justified: the implemented
-post-training quantization method produces Set5 x2 2-bit artifacts that beat the
-MinMax 2-bit baseline while holding the bit-width constraint fixed.
+The workspace started at `core_claim`. The claimed milestone remains justified:
+the latest packaged end-to-end job (`55e09839-200`) ran `scripts/run.sh` in the
+container, regenerated the compact Set5 x2 artifacts through
+`scripts/reproduce.sh`, and passed `python validate.py --compare`. The scored
+2-bit result improves over the simple 2-bit baseline while preserving the fixed
+bit-width constraint.
 
 ## Issues Found
 
-- Minor: Method-agnostic docs named the paper method or used solution-facing
-  wording in problem-facing files.
-- Minor: `reference.json` assigned nonzero coefficients to `y_mae` and
-  `worst_image_psnr`, but the top-level evaluator and `scores.json` did not
-  emit those metrics.
-- Cosmetic/residual: The git worktree still contains pre-existing
-  system/trajectory anomalies (`README.md`, `manifest.json`, and deleted
-  `trajectory/*`) unrelated to the gym code. They were not modified by this
-  verification.
+- Minor: The evaluation-facing documentation did not describe all nonzero
+  scored metrics. PSNR, SSIM, and bit width were documented, but `y_mae` and
+  `worst_image_psnr` also affect the gym score.
+- Cosmetic/residual: The git worktree still contains pre-existing system or
+  trajectory anomalies (`README.md`, `manifest.json`, and deleted
+  `trajectory/*`) unrelated to the research-gym files. They were not modified
+  or reverted during verification.
 
 ## Fixes Applied
 
-- Removed solution-name leakage from `briefing/evaluation.md` and
-  `scoring/EXPERIMENTS.md`, and generalized `scoring/DIRECTION.md`.
-- Updated `eval/evaluate_sr.py` to compute `y_mae` and `worst_image_psnr`
-  consistently with the train/test evaluators.
-- Regenerated `scoring/scores.json` from the existing evaluated train/test
-  slices so every nonzero rubric metric has reproduced values.
-- Verified download URLs, reference values against the paper's Table 1, script
-  syntax, and `python validate.py --compare`.
+- Updated `briefing/evaluation.md` and `scoring/TARGETS.md` to document
+  `y_mae` and `worst_image_psnr`.
+- Reworded `scoring/EXPERIMENTS.md` to describe the experiment as a candidate
+  benchmark task rather than a reproduced-system-only result.
+- Verified folder structure, lack of committed `shared/` references, eval/method
+  separation, shell script syntax, download URL accessibility, paper Table 1
+  reference values, train/test split wiring, and `python validate.py --compare`.
 
 ## Final Judgment
 
 The workspace is ready as a compact research gym. Improve-mode agents can build
-on the implemented method, and from-scratch agents can use the problem-facing
-docs, data, and evaluator without importing solution code. The main limitation
-is scale: the gym covers a compact Set5 x2 target rather than the paper's full
-benchmark matrix.
+on the implemented method and baseline artifacts; from-scratch agents can use
+the problem-facing docs, data contract, and method-independent evaluator without
+importing solution code. The main limitation is scale: the gym covers a compact
+Set5 x2 slice rather than the paper's full benchmark matrix.
 
 - Milestone: core_claim
 - Ready for gym use: yes

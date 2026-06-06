@@ -2,26 +2,31 @@
 
 ## Metrics
 
-Image quality is measured with PSNR and SSIM on the luminance channel. The
-prediction and ground-truth RGB images are converted to Y using the standard
-super-resolution convention, then a border equal to the scale factor is cropped
-before scoring.
+Image quality is measured on the luminance channel. The prediction and
+ground-truth RGB images are converted to Y using the standard super-resolution
+convention, then a border equal to the scale factor is cropped before scoring.
 
-Higher PSNR and higher SSIM are better. Bit width is tracked as a constraint:
-for the main compact reproduction, quantized methods must use 2-bit precision
-for the targeted weights and activations.
+The primary metric is mean PSNR, with SSIM as the main structural quality
+metric. The evaluator also reports mean absolute luminance error (`y_mae`) and
+the lowest per-image PSNR (`worst_image_psnr`) so a method cannot improve only
+the average while leaving broad artifacts or a badly failed image. Higher PSNR,
+SSIM, and worst-image PSNR are better; lower luminance error is better.
+
+Bit width is tracked as a constraint: for the main compact benchmark,
+quantized methods must use 2-bit precision for the targeted weights and
+activations.
 
 ## Baselines and Targets
 
-The compact benchmark uses the fixed Set5 x2 lightweight super-resolution
+The compact benchmark uses a fixed Set5 x2 lightweight super-resolution
 setting. Paper-reported reference points are recorded in
-`scoring/reference.json`:
+`scoring/reference.json` for context:
 
 - The full-precision pretrained model establishes the quality upper reference.
 - Bicubic interpolation establishes a non-learned image-resizing baseline.
 - MinMax quantization establishes a simple 2-bit post-training quantization
   baseline.
-- The paper's proposed 2-bit quantized method establishes the target reference.
+- The paper's proposed 2-bit quantized result establishes the target reference.
 
 ## Evaluation Protocol
 
