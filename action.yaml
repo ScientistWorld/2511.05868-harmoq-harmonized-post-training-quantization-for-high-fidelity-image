@@ -2,8 +2,8 @@
 # Once you set action to 'done', STOP immediately.
 # Do NOT sleep, poll, or wait. The system reads this file
 # only after your turn ends.
-action: pending
+action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: ""
+notes: "Improvements: strict prediction shape checks, added y_mae and worst_image_psnr triangulation, completed metric descriptions, wrote DESIGN_NOTES.md. Notes: Set5 split remains small; next runner should watch for saturation/noisy gaps."

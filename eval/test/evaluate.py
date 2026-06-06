@@ -47,6 +47,10 @@ def psnr(pred: np.ndarray, target: np.ndarray) -> float:
     return 20.0 * math.log10(255.0 / math.sqrt(mse))
 
 
+def mae(pred: np.ndarray, target: np.ndarray) -> float:
+    return float(np.mean(np.abs(pred - target)))
+
+
 def load_metadata(run_dir: Path) -> Dict[str, object]:
     meta_path = run_dir / "metadata.json"
     return json.loads(meta_path.read_text()) if meta_path.exists() else {}
@@ -109,20 +113,24 @@ def score_run(
             raise FileNotFoundError(f"Missing prediction image: {pred_path}")
         gt = crop_border(rgb_to_y(read_image(gt_path)), crop)
         pred = crop_border(rgb_to_y(read_image(pred_path)), crop)
-        h = min(gt.shape[0], pred.shape[0])
-        w = min(gt.shape[1], pred.shape[1])
-        gt = gt[:h, :w]
-        pred = pred[:h, :w]
+        if pred.shape != gt.shape:
+            raise ValueError(
+                f"Prediction shape mismatch for {pred_path}: got {pred.shape}, expected {gt.shape}"
+            )
+        image_psnr = psnr(pred, gt)
         values.append(
             {
-                "psnr": psnr(pred, gt),
+                "psnr": image_psnr,
                 "ssim": float(structural_similarity(gt, pred, data_range=255.0)),
+                "y_mae": mae(pred, gt),
             }
         )
 
     return {
         "psnr": float(np.mean([v["psnr"] for v in values])),
         "ssim": float(np.mean([v["ssim"] for v in values])),
+        "y_mae": float(np.mean([v["y_mae"] for v in values])),
+        "worst_image_psnr": float(min(v["psnr"] for v in values)),
         "bit_width": float(meta.get("bits", 32)),
     }
 

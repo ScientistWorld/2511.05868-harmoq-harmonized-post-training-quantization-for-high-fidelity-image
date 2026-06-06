@@ -7,15 +7,28 @@
       "metrics": {
         "psnr": {
           "higher_is_better": true,
-          "coefficient": 1.0
+          "coefficient": 1.0,
+          "description": "Mean luminance PSNR after the standard x2 border crop; this is the primary reconstruction-quality benefit metric."
         },
         "ssim": {
           "higher_is_better": true,
-          "coefficient": 0.3
+          "coefficient": 0.3,
+          "description": "Mean luminance SSIM after the same crop, adding a perceptual-structure check alongside PSNR."
+        },
+        "y_mae": {
+          "higher_is_better": false,
+          "coefficient": -0.15,
+          "description": "Mean absolute luminance error, included to catch methods that improve squared-error metrics while leaving broad low-amplitude artifacts."
+        },
+        "worst_image_psnr": {
+          "higher_is_better": true,
+          "coefficient": 0.4,
+          "description": "Lowest per-image luminance PSNR in the slice, included to discourage sacrificing individual images for a higher mean."
         },
         "bit_width": {
           "higher_is_better": false,
-          "coefficient": -0.2
+          "coefficient": -0.2,
+          "description": "Reported quantization bit width for the targeted transformer operations; lower is better only when quality is preserved."
         }
       },
       "results": {
