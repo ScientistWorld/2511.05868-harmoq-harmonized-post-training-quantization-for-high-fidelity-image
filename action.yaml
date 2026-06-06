@@ -1,8 +1,9 @@
-# IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
-# Do NOT sleep, poll, or wait for jobs. The system reads this file
-# only after your turn ends. Sleeping blocks the entire pipeline.
-action: done
-gpus: 1
+# This iteration writes files only — do NOT submit compute jobs.
+# Once you set action to 'done', STOP immediately.
+# Do NOT sleep, poll, or wait. The system reads this file
+# only after your turn ends.
+action: pending
+gpus: 0
 test: false
 milestone: core_claim
-notes: "Continuation audit restored core_claim after verifying the real HarmoQ SRC+HSO+ABR implementation, independent evaluator, and plausible Set5 x2 2-bit scores; scripts/run.sh now regenerates artifacts via scripts/reproduce.sh."
+notes: ""
