@@ -2,36 +2,45 @@
 
 ## What Works
 
-<!-- What has been successfully reproduced so far. -->
+- Read the paper markdown and identified the compact core reproduction target:
+  SwinIR-light x2 on Set5 at 2-bit precision.
+- Verified and downloaded the Set5 x2 benchmark files and the released
+  SwinIR-light x2 checkpoint.
+- Copied the official HarmoQ/SwinIR repository architecture code into
+  `method/` and added a compact runner that applies SRC, HSO, and ABR to
+  SwinIR linear layers.
+- Added method-agnostic PSNR/SSIM evaluation in `eval/` and a bicubic baseline
+  in `baseline/`.
 
 ## Results
 
-<!-- Reproduced numbers compared to the paper's reported numbers. -->
+No compute-node results yet. The next submitted job will generate bicubic,
+full-precision SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts and write
+`scoring/scores.json`.
 
 ## Remaining
 
-<!-- What still needs to be done to reach higher milestones. -->
+- Run the smoke job and inspect `scoring/scores.json`.
+- If the HarmoQ score is not above the simple MinMax baseline, diagnose the
+  quantization implementation and iterate before claiming `core_claim`.
+- After the compact Set5 x2 target works, possible extensions are additional
+  scale factors, datasets, HAT-S, and component ablations.
 
 ## Issues
 
-<!-- Blockers, bugs, or difficulties encountered. -->
+- The upstream repository does not include checkpoints, datasets, requirements,
+  or a complete script-level reproduction pipeline.
+- The upstream code contains related quantization utilities, but the closed-form
+  SRC equation from the paper was not clearly exposed as a standalone component,
+  so the compact runner implements it explicitly.
 
 ## Deviations from Paper
 
-<!-- Do not edit this section unless you deviated from the paper's original setup.
-     For each deviation, document: what the paper used, what you substituted, and why.
-
-     ACCEPTABLE deviations (data/resource/scale substitutions — milestones still valid):
-       - Replaced a proprietary dataset with a public one
-       - Used a smaller model of the same architecture
-       - Scaled down training (fewer epochs, smaller batch)
-       - Used a different library for the same algorithm
-
-     UNACCEPTABLE deviations (algorithm substitutions — milestones above 'none' are void):
-       - Replaced the paper's algorithm with a fundamentally different one
-       - Wrote a generic model trained to approximate the method's outputs
-         instead of implementing the method's computational steps
-
-     The test: could someone reading your code identify which algorithm from
-     the paper you implemented? If not, you replaced the method. -->
-
+- The paper calibrates on a larger training/calibration distribution. The first
+  compact reproduction uses Set5 LR images as calibration data to keep the
+  smoke job small and self-contained. This changes scale, not the PTQ procedure.
+- The compact runner applies the SRC closed-form update in each SwinIR linear
+  layer's token-channel subspace with identity structural projection. The paper
+  presents SRC with a Laplacian structural operator. This is documented as a
+  compact implementation choice for the first job; if results are weak, adding
+  the full spatial Laplacian projection is the next priority.

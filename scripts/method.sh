@@ -1,14 +1,17 @@
 #!/bin/bash
-# Run the paper's proposed method.
-#
-# This script trains/runs the paper's method using code in method/.
-#
-# Usage:
-#   bash scripts/method.sh
+# Run the HarmoQ post-training quantization method and score artifacts.
 
-set -e
+set -euo pipefail
 
 cd /home/user
 
-# TODO: run the paper's method
-# TODO: call scripts/evaluate.sh to score
+ABR_ITERS="${ABR_ITERS:-40}"
+
+python method/harmoq_runner.py \
+    --mode harmoq \
+    --bits 2 \
+    --abr-iters "$ABR_ITERS" \
+    --output outputs/harmoq
+
+bash scripts/evaluate.sh \
+    --runs outputs/bicubic outputs/fp32 outputs/minmax outputs/harmoq

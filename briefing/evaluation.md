@@ -1,15 +1,34 @@
 # Evaluation
 
-How success is measured. Describe only the metrics, targets, and evaluation procedure — do NOT describe the paper's method or how they achieved these results. Think of this as a general evaluation protocal for other scientists trying to solve the same problem, where they should not see this paper's solution.
-
 ## Metrics
 
-<!-- What metrics are used? How are they computed? What does higher/lower mean? -->
+Image quality is measured with PSNR and SSIM on the luminance channel. The
+prediction and ground-truth RGB images are converted to Y using the standard
+super-resolution convention, then a border equal to the scale factor is cropped
+before scoring.
+
+Higher PSNR and higher SSIM are better. Bit width is tracked as a constraint:
+for the main compact reproduction, quantized methods must use 2-bit precision
+for the targeted weights and activations.
 
 ## Baselines and Targets
 
-<!-- What performance levels exist as reference points? Include the paper's reported numbers as targets, and any standard baselines. A scientist agent should know what "good" looks like. -->
+The compact benchmark reproduces the paper's Set5 x2 SwinIR-light setting.
+Paper-reported reference points are recorded in `scoring/reference.json`:
+
+- Full-precision SwinIR-light establishes the quality upper reference.
+- Bicubic interpolation establishes a non-learned image-resizing baseline.
+- MinMax quantization establishes a simple 2-bit post-training quantization
+  baseline.
+- HarmoQ is the proposed 2-bit quantized method target.
 
 ## Evaluation Protocol
 
-<!-- How should evaluation be run? What data split, what conditions? Any important details about how to compare fairly (e.g., fixed seeds, specific test sets, averaging over runs). -->
+For each method, write super-resolved PNG files to `outputs/<run>/images/` with
+filenames matching the ground-truth Set5 HR images. Write
+`outputs/<run>/metadata.json` with the method name and bit width. Then run
+`bash scripts/evaluate.sh`, which reads the output artifacts and writes
+`scoring/scores.json`.
+
+The evaluator is method-agnostic and does not import from `method/`. Any future
+method can be scored if it follows the same artifact format.

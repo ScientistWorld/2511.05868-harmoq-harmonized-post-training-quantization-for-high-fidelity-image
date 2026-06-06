@@ -2,20 +2,15 @@
 
 **Current: none**
 
-<!-- Milestone levels (update "Current" above as you progress):
-  none             — just started, no meaningful progress yet
-  method_runs      — the paper's method executes end-to-end without errors
-  core_claim       — minimum experiment supports the paper's central claim
-  core_claim_plus  — core claim reproduced on additional settings
-  secondary_claims — secondary results or contributions reproduced
-  majority         — more than half of reported results reproduced
-  near_complete    — most results reproduced, only minor gaps remain
-  full             — all reported results reproduced
--->
-
 ## Progress Log
 
-<!-- Write your progress here -->
+### [2026-06-06 00:00] - none
+- Read the paper and identified the main reproducible target: HarmoQ 2-bit
+  post-training quantization for SwinIR-light Set5 x2.
+- Downloaded Set5 x2 and the released SwinIR-light x2 checkpoint.
+- Implemented the compact SRC, HSO, and ABR runner plus method-agnostic
+  evaluation, but compute-node execution is not yet verified.
 
 ## Stop Justification
-- Completed at milestone `none`.
+
+Not stopped.

@@ -1,30 +1,48 @@
 #!/bin/bash
 # Download all data and models needed for this environment.
 #
-# Run on a node with internet access BEFORE building the container
-# or submitting compute jobs.
-#
-# This script should be idempotent — safe to run multiple times.
-# It should skip files that already exist.
-#
-# Update the storage estimate below as you add downloads.
-#
-# Estimated total download size: TODO GB
-# Estimated disk usage after extraction: TODO GB
-#
-# During reproduction, prefer downloading to shared directories
-# (shared/datasets/, shared/models/) so other papers can reuse them.
-# You do not need to run this script during reproduction — it exists
-# for future portability. Write it to download to workspace-local
-# paths (data/, checkpoints/) instead of the shared directories
-# so a future user with just the workspace can run this script and get everything they need.
+# Estimated total download size: 17 MB
+# Estimated disk usage after extraction: 18 MB
 
-set -e
+set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
-# TODO: implement downloads
-# Examples:
-#   wget -nc https://example.com/dataset.tar.gz -P data/
-#   python -c "from huggingface_hub import snapshot_download; snapshot_download('model/name', local_dir='checkpoints/')"
-#   huggingface-cli download Qwen/Qwen3-1.7B --local-dir /checkpoints/Qwen3-1.7B
+mkdir -p data/downloads/archives
+mkdir -p data/downloads/pretrained_models/SwinIR
+mkdir -p data/downloads/dataset/Set5
+
+SWINIR_X2_URL="https://github.com/JingyunLiang/SwinIR/releases/download/v0.0/002_lightweightSR_DIV2K_s64w8_SwinIR-S_x2.pth"
+SET5_HR_URL="https://huggingface.co/datasets/eugenesiow/Set5/resolve/main/data/Set5_HR.tar.gz"
+SET5_LR_X2_URL="https://huggingface.co/datasets/eugenesiow/Set5/resolve/main/data/Set5_LR_x2.tar.gz"
+
+SWINIR_X2="data/downloads/pretrained_models/SwinIR/002_lightweightSR_DIV2K_s64w8_SwinIR-S_x2.pth"
+SET5_HR_ARCHIVE="data/downloads/archives/Set5_HR.tar.gz"
+SET5_LR_X2_ARCHIVE="data/downloads/archives/Set5_LR_x2.tar.gz"
+
+[ -e "$SWINIR_X2" ] || wget -O "$SWINIR_X2" "$SWINIR_X2_URL"
+[ -e "$SET5_HR_ARCHIVE" ] || wget -O "$SET5_HR_ARCHIVE" "$SET5_HR_URL"
+[ -e "$SET5_LR_X2_ARCHIVE" ] || wget -O "$SET5_LR_X2_ARCHIVE" "$SET5_LR_X2_URL"
+
+if [ ! -d data/downloads/dataset/Set5/HR ]; then
+    mkdir -p data/downloads/dataset/Set5/HR
+    tar -xzf "$SET5_HR_ARCHIVE" --strip-components=1 -C data/downloads/dataset/Set5/HR
+fi
+
+if [ ! -d data/downloads/dataset/Set5/LR_bicubic/X2 ]; then
+    mkdir -p data/downloads/dataset/Set5/LR_bicubic/X2
+    tar -xzf "$SET5_LR_X2_ARCHIVE" --strip-components=1 -C data/downloads/dataset/Set5/LR_bicubic/X2
+fi
+
+python - <<'PY'
+from pathlib import Path
+
+root = Path("data/downloads/dataset/Set5")
+expected = {"baby.png", "bird.png", "butterfly.png", "head.png", "woman.png"}
+for rel in ["HR", "LR_bicubic/X2"]:
+    got = {p.name for p in (root / rel).glob("*.png")}
+    missing = expected - got
+    if missing:
+        raise SystemExit(f"Missing Set5 files in {root / rel}: {sorted(missing)}")
+print("Downloads ready.")
+PY

@@ -1,19 +1,22 @@
 #!/bin/bash
 # Install Python packages into the container overlay.
-#
-# This script is run by the system on the login node (which has internet)
-# inside the container with a persistent overlay. Changes persist across
-# job submissions without rebuilding the container.
-#
-# Put ALL pip installs here, NOT in container.def.
-# Only use container.def for the base Docker image and apt-get packages.
-#
-# IMPORTANT: Install into the SYSTEM Python, not a virtual environment.
-# The overlay may be recreated on container rebuilds — a venv inside
-# it will be lost and all subsequent jobs will fail.
-# Use: uv pip install --system <packages>
-# Do NOT create a venv (python -m venv, virtualenv, etc.).
+# Python dependencies live here, not in container.def or runtime scripts.
 
 set -e
 
-# uv pip install --system <packages>
+command -v uv >/dev/null 2>&1 || python -m pip install uv
+
+uv pip install --system --index-url https://download.pytorch.org/whl/cu121 \
+    torch torchvision
+
+uv pip install --system \
+    einops \
+    lmdb \
+    numpy \
+    opencv-python-headless \
+    pillow \
+    pyyaml \
+    requests \
+    scikit-image \
+    scipy \
+    tqdm

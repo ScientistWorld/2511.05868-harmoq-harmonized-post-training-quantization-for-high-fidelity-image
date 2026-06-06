@@ -1,17 +1,26 @@
 # Problem Definition
 
-What problem does this paper address? Write this so that someone with no knowledge of the paper can understand what needs to be solved and how success is measured.
-
-Do NOT describe the paper's method or solution here — only the problem itself. Think about if a future scientist agent try to solve this problem from scratch without knowing what approach the paper took. If you leak the solution, you compromise the benchmark.
-
 ## Research Question
 
-<!-- What problem or challenge does this paper tackle? What gap in existing work does it address? -->
+Can a pretrained image super-resolution network be quantized to very low
+precision while preserving high reconstruction quality on standard
+single-image super-resolution benchmarks?
+
+The benchmark task is x2 super-resolution: given a low-resolution input image,
+produce a high-resolution RGB image aligned with the ground-truth target. The
+main challenge is that 2-bit post-training quantization introduces activation
+and weight noise that can severely degrade fine image details.
 
 ## Why It Matters
 
-<!-- Why is this problem important? What would a good solution enable? Make it short -->
+Super-resolution models are useful but expensive to deploy. A successful
+low-bit post-training quantization method reduces memory and arithmetic cost
+without requiring full retraining, making deployment more practical on
+resource-limited hardware.
 
 ## Success Criteria
 
-<!-- What would a successful solution look like? What properties should it have? This is about the goal, not the paper's specific approach. Make it short -->
+A successful solution should produce super-resolved images with PSNR and SSIM
+close to the full-precision model while using 2-bit quantized weights and
+activations for the targeted layers. It should also beat simple quantization
+baselines under the same model, dataset, scale factor, and evaluation protocol.

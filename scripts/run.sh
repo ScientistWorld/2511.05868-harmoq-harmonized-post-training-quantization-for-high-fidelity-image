@@ -1,20 +1,15 @@
 #!/bin/bash
-# Example job script submitted via the end-of-turn YAML block.
-#
-# This runs inside the compute container with:
-#   - Your workspace mounted at /home/user
-#   - GPU(s) available
-#   - No internet access
-#
-# Make sure all data, code, and dependencies are already in the
-# workspace or baked into the container before submitting.
+# Smoke-test the compact HarmoQ reproduction on a compute node.
 
-set -e
+set -euo pipefail
 
 cd /home/user
 
-# Example: train a model
-python method/train.py --epochs 10 --lr 0.001
+bash scripts/download.sh
+bash scripts/baseline.sh bicubic
+bash scripts/baseline.sh fp32
+bash scripts/baseline.sh minmax
 
-# Example: evaluate
-bash scripts/evaluate.sh checkpoints/best.pt
+ABR_ITERS=10 bash scripts/method.sh
+
+python validate.py --compare

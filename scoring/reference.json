@@ -1,0 +1,55 @@
+{
+  "experiments": {
+    "swinir_light_set5_x2_2bit": {
+      "description": "SwinIR-light Set5 x2 2-bit post-training quantization, the paper's headline core claim from Table 1.",
+      "weight": 1.0,
+      "primary_metric": "psnr",
+      "metrics": {
+        "psnr": {
+          "higher_is_better": true,
+          "coefficient": 1.0
+        },
+        "ssim": {
+          "higher_is_better": true,
+          "coefficient": 0.3
+        },
+        "bit_width": {
+          "higher_is_better": false,
+          "coefficient": -0.2
+        }
+      },
+      "results": {
+        "swinir_light_fp32": {
+          "type": "baseline",
+          "psnr": 38.15,
+          "ssim": 0.9611,
+          "bit_width": 32
+        },
+        "bicubic": {
+          "type": "baseline",
+          "psnr": 32.25,
+          "ssim": 0.9118,
+          "bit_width": 32
+        },
+        "minmax": {
+          "type": "baseline",
+          "psnr": 33.88,
+          "ssim": 0.9185,
+          "bit_width": 2
+        },
+        "2dquant": {
+          "type": "baseline",
+          "psnr": 36.0,
+          "ssim": 0.9497,
+          "bit_width": 2
+        },
+        "harmoq": {
+          "type": "proposed",
+          "psnr": 36.46,
+          "ssim": 0.9515,
+          "bit_width": 2
+        }
+      }
+    }
+  }
+}
