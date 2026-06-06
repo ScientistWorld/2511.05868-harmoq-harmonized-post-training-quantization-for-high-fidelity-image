@@ -2,8 +2,8 @@
 # Once you set action to 'done', STOP immediately.
 # Do NOT sleep, poll, or wait. The system reads this file
 # only after your turn ends.
-action: pending
+action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: ""
+notes: "Fixed complementary Set5 image split; train scores 3 images and test scores 2 with PSNR/SSIM/bit-width; scripts written, scores produced later."
