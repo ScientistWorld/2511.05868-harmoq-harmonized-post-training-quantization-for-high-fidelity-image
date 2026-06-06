@@ -3,4 +3,4 @@ action: done
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Packaging audit passed: download.sh has executable public fetches for SwinIR x2 and Set5 x2, paths line up, and no shared/ references remain."
+notes: "Core claim reproduced and packaged. Final audit restored scripts/run.sh to execute scripts/reproduce.sh end-to-end; optional train/test evaluators remain separate diagnostics."

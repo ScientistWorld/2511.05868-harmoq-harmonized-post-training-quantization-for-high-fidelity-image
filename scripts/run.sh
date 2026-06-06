@@ -1,9 +1,8 @@
 #!/bin/bash
-# Run the train/test scoring split against all saved method outputs.
+# Run the complete compact HarmoQ reproduction.
 
 set -euo pipefail
 
 cd /home/user
 
-bash scripts/evaluate_train.sh
-bash scripts/evaluate_test.sh
+bash scripts/reproduce.sh

@@ -100,6 +100,14 @@ the same scores above. One packaging issue was fixed: `scripts/run.sh` now calls
 `scripts/reproduce.sh`, so a submitted job regenerates outputs end-to-end
 instead of only re-scoring cached `outputs/`.
 
+The final entrypoint audit found that a later train/test split evaluation
+commit had again changed `scripts/run.sh` to score cached artifacts only.
+`scripts/run.sh` has been restored to call `scripts/reproduce.sh`, while the
+split evaluators remain available as optional diagnostics. The latest
+full-reproduction compute job (`55e09839-200`) is still the milestone evidence:
+it regenerated bicubic, FP32, MinMax, and HarmoQ artifacts in the packaged
+container and passed `python validate.py --compare`.
+
 ## Remaining
 
 - Possible extensions are additional scale factors, datasets, HAT-S, and
@@ -139,6 +147,10 @@ instead of only re-scoring cached `outputs/`.
 - The 2026-06-06 continuation audit found one job-entrypoint packaging weakness:
   `scripts/run.sh` did not regenerate artifacts. It now delegates to
   `scripts/reproduce.sh`.
+- A later optional train/test scoring split temporarily made `scripts/run.sh`
+  evaluate cached artifacts again. The primary job entrypoint has been restored
+  to the end-to-end reproduction script; `scripts/evaluate_train.sh` and
+  `scripts/evaluate_test.sh` are retained only as extra diagnostics.
 
 ## Deviations from Paper
 

@@ -14,5 +14,10 @@
 - Confirmed `python validate.py --compare` passes and reproduced scores remain plausible against `scoring/reference.json`.
 - Fixed `scripts/run.sh` to run the complete reproduction pipeline through `scripts/reproduce.sh` instead of depending on cached outputs.
 
+### [2026-06-06 12:50] - core_claim
+- Re-audited the final job entrypoint after the optional train/test split was added.
+- Restored `scripts/run.sh` to call `scripts/reproduce.sh`; the split evaluators remain separate diagnostics.
+- Kept `core_claim` based on the packaged full-reproduction job `55e09839-200`: HarmoQ 35.54 dB / 0.9435 SSIM vs MinMax 33.98 dB / 0.9285 SSIM at fixed 2-bit precision.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.
