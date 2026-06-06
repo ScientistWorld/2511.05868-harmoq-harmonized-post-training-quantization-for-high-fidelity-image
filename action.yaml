@@ -2,4 +2,4 @@ action: submit
 gpus: 1
 test: true
 milestone: none
-notes: "Audit-fixed smoke run: SwinIR-light Set5 x2 with Laplacian SRC, HSO, ABR, and 2-bit quantization over linear+conv layers; generate artifacts and scores.json."
+notes: "Rerun after failed smoke job: evaluator keys fixed, stale bad scores removed, and HarmoQ compact target restored to 2-bit SwinIR transformer linears with asymmetric clipping plus SRC/HSO/ABR."

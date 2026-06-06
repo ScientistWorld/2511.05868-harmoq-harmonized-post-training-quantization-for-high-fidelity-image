@@ -35,28 +35,27 @@ if str(METHOD_DIR) not in sys.path:
 from basicsr.archs.swinir_arch import SwinIR  # noqa: E402
 
 
-def symmetric_bound(lower: torch.Tensor, upper: torch.Tensor) -> torch.Tensor:
-    return torch.maximum(lower.abs(), upper.abs()).clamp_min(1e-6)
+def ordered_bounds(lower: torch.Tensor, upper: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Return a numerically valid lower/upper pair for fake quantization."""
+    lo = torch.minimum(lower, upper - 1e-6)
+    hi = torch.maximum(upper, lower + 1e-6)
+    return lo, hi
 
 
 def quantize_ste(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
-    bound = symmetric_bound(lower, upper)
-    qmax = float(2 ** (bits - 1) - 1)
-    qmin = -float(2 ** (bits - 1))
-    scale = bound / qmax
-    clipped = torch.clamp(x, min=(qmin * scale).item(), max=(qmax * scale).item())
-    rounded = torch.clamp(torch.round(clipped / scale), qmin, qmax)
-    quant = rounded * scale
+    lo, hi = ordered_bounds(lower, upper)
+    scale = (hi - lo).clamp_min(1e-8) / float(2**bits - 1)
+    clipped = torch.clamp(x, min=float(lo.detach()), max=float(hi.detach()))
+    rounded = torch.round((clipped - lo) / scale).clamp(0, 2**bits - 1)
+    quant = rounded * scale + lo
     return x + (quant - x).detach()
 
 
 def quantize_plain(x: torch.Tensor, lower: torch.Tensor, upper: torch.Tensor, bits: int) -> torch.Tensor:
-    bound = symmetric_bound(lower, upper)
-    qmax = float(2 ** (bits - 1) - 1)
-    qmin = -float(2 ** (bits - 1))
-    scale = bound / qmax
-    clipped = torch.clamp(x, min=(qmin * scale).item(), max=(qmax * scale).item())
-    return torch.clamp(torch.round(clipped / scale), qmin, qmax) * scale
+    lo, hi = ordered_bounds(lower, upper)
+    scale = (hi - lo).clamp_min(1e-8) / float(2**bits - 1)
+    clipped = torch.clamp(x, min=float(lo), max=float(hi))
+    return torch.round((clipped - lo) / scale).clamp(0, 2**bits - 1) * scale + lo
 
 
 class HarmoQLinear(nn.Module):
@@ -105,8 +104,8 @@ class HarmoQLinear(nn.Module):
 
     def apply_hso(self) -> None:
         with torch.no_grad():
-            rx = (2.0 * symmetric_bound(self.act_lower, self.act_upper)).clamp_min(1e-8)
-            rw = (2.0 * symmetric_bound(self.weight_lower, self.weight_upper)).clamp_min(1e-8)
+            rx = (self.act_upper - self.act_lower).abs().clamp_min(1e-8)
+            rw = (self.weight_upper - self.weight_lower).abs().clamp_min(1e-8)
             # Equation (6). For equal bit-widths the integer factors cancel, but
             # they are kept here to match the paper's computation.
             numerator = rx * (2**self.bits - 1)
@@ -144,7 +143,7 @@ class HarmoQLinear(nn.Module):
         diag = diag.clamp(0.25, 4.0)
         return torch.diag(diag)
 
-    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096) -> None:
+    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.10) -> None:
         if not self.inputs:
             return
         x = torch.cat([t.reshape(-1, t.shape[-1]) for t in self.inputs], dim=0).float()
@@ -163,9 +162,13 @@ class HarmoQLinear(nn.Module):
         residual_cov = sigma_delta_x @ h.T
         correction_right = torch.linalg.solve(structural_cov + lam * eye, residual_cov.T).T
         delta_w = -self.weight.detach().cpu().float() @ correction_right
+        w_norm = self.weight.detach().cpu().float().norm() + 1e-12
+        rel_norm = delta_w.norm() / w_norm
+        if max_relative_norm > 0 and rel_norm > max_relative_norm:
+            delta_w = delta_w * (max_relative_norm / rel_norm)
         with torch.no_grad():
             self.weight.add_(delta_w.to(self.weight.device, dtype=self.weight.dtype))
-            self.src_update_norm = float(delta_w.norm() / (self.weight.detach().cpu().float().norm() + 1e-12))
+            self.src_update_norm = float(delta_w.norm() / w_norm)
 
     def abr_step_loss(self) -> torch.Tensor:
         if not self.inputs:
@@ -243,8 +246,8 @@ class HarmoQConv2d(nn.Module):
 
     def apply_hso(self) -> None:
         with torch.no_grad():
-            rx = (2.0 * symmetric_bound(self.act_lower, self.act_upper)).clamp_min(1e-8)
-            rw = (2.0 * symmetric_bound(self.weight_lower, self.weight_upper)).clamp_min(1e-8)
+            rx = (self.act_upper - self.act_lower).abs().clamp_min(1e-8)
+            rw = (self.weight_upper - self.weight_lower).abs().clamp_min(1e-8)
             numerator = rx * (2**self.bits - 1)
             denominator = rw * (2**self.bits - 1)
             self.scale.copy_(torch.sqrt(numerator / denominator).clamp(0.1, 10.0))
@@ -280,7 +283,7 @@ class HarmoQConv2d(nn.Module):
         diag = channel_diag.repeat_interleave(kernel_repeats)
         return torch.diag(diag)
 
-    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096) -> None:
+    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.10) -> None:
         if not self.inputs:
             return
         x = torch.cat([self._cols(t.float()) for t in self.inputs], dim=0)
@@ -305,6 +308,9 @@ class HarmoQConv2d(nn.Module):
         correction_right = torch.linalg.solve(structural_cov + lam * eye, residual_cov.T).T
         w_flat = self.weight.detach().cpu().float().reshape(self.weight.shape[0], -1)
         delta_w = -w_flat @ correction_right
+        rel_norm = delta_w.norm() / (w_flat.norm() + 1e-12)
+        if max_relative_norm > 0 and rel_norm > max_relative_norm:
+            delta_w = delta_w * (max_relative_norm / rel_norm)
         with torch.no_grad():
             self.weight.add_(delta_w.reshape_as(self.weight).to(self.weight.device, dtype=self.weight.dtype))
             self.src_update_norm = float(delta_w.norm() / (w_flat.norm() + 1e-12))
@@ -336,19 +342,19 @@ class HarmoQConv2d(nn.Module):
 HarmoQLayer = Union[HarmoQLinear, HarmoQConv2d]
 
 
-def replace_quant_modules(module: nn.Module, bits: int) -> List[HarmoQLayer]:
+def replace_quant_modules(module: nn.Module, bits: int, quantize_conv: bool = False) -> List[HarmoQLayer]:
     layers: List[HarmoQLayer] = []
     for name, child in list(module.named_children()):
         if isinstance(child, nn.Linear):
             q = HarmoQLinear(child, bits)
             setattr(module, name, q)
             layers.append(q)
-        elif isinstance(child, nn.Conv2d):
+        elif quantize_conv and isinstance(child, nn.Conv2d):
             q = HarmoQConv2d(child, bits)
             setattr(module, name, q)
             layers.append(q)
         else:
-            layers.extend(replace_quant_modules(child, bits))
+            layers.extend(replace_quant_modules(child, bits, quantize_conv=quantize_conv))
     return layers
 
 
@@ -362,7 +368,7 @@ def save_rgb(tensor: torch.Tensor, path: Path) -> None:
     Image.fromarray(np.round(arr * 255.0).astype(np.uint8)).save(path)
 
 
-def load_model(checkpoint: Path, bits: int, device: torch.device) -> Tuple[nn.Module, List[HarmoQLayer]]:
+def load_model(checkpoint: Path, bits: int, device: torch.device, quantize_conv: bool = False) -> Tuple[nn.Module, List[HarmoQLayer]]:
     model = SwinIR(
         upscale=2,
         img_size=64,
@@ -377,7 +383,7 @@ def load_model(checkpoint: Path, bits: int, device: torch.device) -> Tuple[nn.Mo
     state = torch.load(checkpoint, map_location="cpu")
     params = state.get("params", state.get("params_ema", state))
     model.load_state_dict(params, strict=True)
-    layers = replace_quant_modules(model, bits)
+    layers = replace_quant_modules(model, bits, quantize_conv=quantize_conv)
     model.to(device).eval()
     return model, layers
 
@@ -411,12 +417,18 @@ def collect_calibration(model: nn.Module, layers: Iterable[HarmoQLayer], lr_path
         layer.collect_enabled = False
 
 
-def configure_quantization(layers: List[HarmoQLayer], mode: str, abr_iters: int, device: torch.device) -> Dict[str, float]:
+def configure_quantization(
+    layers: List[HarmoQLayer],
+    mode: str,
+    abr_iters: int,
+    device: torch.device,
+    src_max_relative_norm: float,
+) -> Dict[str, float]:
     for layer in layers:
         layer.init_minmax()
         if mode == "harmoq":
             layer.apply_hso()
-            layer.apply_src(lam=1e-2)
+            layer.apply_src(lam=1e-2, max_relative_norm=src_max_relative_norm)
         layer.quant_enabled = True
 
     if mode == "harmoq" and abr_iters > 0:
@@ -445,6 +457,7 @@ def configure_quantization(layers: List[HarmoQLayer], mode: str, abr_iters: int,
         "quantized_linear_layers": float(linear_count),
         "quantized_conv_layers": float(conv_count),
         "mean_src_relative_update_norm": float(np.mean(src_norms)) if src_norms else 0.0,
+        "src_max_relative_norm": float(src_max_relative_norm),
         "mean_hso_scale": float(np.mean(scales)) if scales else 1.0,
     }
 
@@ -457,6 +470,12 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, default=ROOT / "data/downloads/dataset/Set5")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/harmoq")
     parser.add_argument("--abr-iters", type=int, default=40)
+    parser.add_argument("--src-max-relative-norm", type=float, default=0.10)
+    parser.add_argument(
+        "--quantize-conv",
+        action="store_true",
+        help="Also quantize convolution layers. The compact paper target follows the released SwinIR path and leaves this off.",
+    )
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -470,10 +489,10 @@ def main() -> None:
     if not lr_paths:
         raise FileNotFoundError(f"No LR png files found in {lr_dir}")
 
-    model, layers = load_model(args.checkpoint, args.bits, device)
+    model, layers = load_model(args.checkpoint, args.bits, device, quantize_conv=args.quantize_conv)
     if args.mode != "fp32":
         collect_calibration(model, layers, lr_paths, device)
-        info = configure_quantization(layers, args.mode, args.abr_iters, device)
+        info = configure_quantization(layers, args.mode, args.abr_iters, device, args.src_max_relative_norm)
     else:
         for layer in layers:
             layer.quant_enabled = False

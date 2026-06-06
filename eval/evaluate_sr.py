@@ -84,9 +84,9 @@ def main() -> None:
         if name == "harmoq":
             key = "harmoq"
         elif name == "minmax":
-            key = "minmax_reproduced"
+            key = "minmax"
         elif name == "fp32":
-            key = "swinir_light_fp32_reproduced"
+            key = "swinir_light_fp32"
         else:
             key = name
         results[key] = scores

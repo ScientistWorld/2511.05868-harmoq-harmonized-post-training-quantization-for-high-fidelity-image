@@ -22,9 +22,9 @@ full-precision super-resolution model:
    gradient updates so the quantized layer output remains close to the
    full-precision output.
 
-The reproduction implements these three computations for SwinIR-light x2
-linear and convolution layers and evaluates the resulting quantized model on
-Set5.
+The compact reproduction implements these three computations for the
+SwinIR-light x2 transformer linear operations used by the released HarmoQ
+SwinIR path and evaluates the resulting quantized model on Set5.
 
 ## Main Claims
 

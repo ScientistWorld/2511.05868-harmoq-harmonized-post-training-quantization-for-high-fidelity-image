@@ -8,7 +8,7 @@
 
 ## Scoring
 - [x] `scoring/reference.json` - paper's reported numbers
-- [ ] Workspace validated via `python validate.py`
+- [ ] Workspace validated via `python validate.py --compare`
 - [ ] `scoring/scores.json` - reproduced numbers
 - [x] `scoring/EXPERIMENTS.md`
 - [x] `scoring/TARGETS.md`

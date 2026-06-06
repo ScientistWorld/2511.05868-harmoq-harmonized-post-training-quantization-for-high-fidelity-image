@@ -8,21 +8,28 @@
   SwinIR-light x2 checkpoint.
 - Copied the official HarmoQ/SwinIR repository architecture code into
   `method/` and added a compact runner that applies SRC, HSO, and ABR to
-  SwinIR linear and convolution layers.
+  SwinIR transformer linear layers.
 - Added method-agnostic PSNR/SSIM evaluation in `eval/` and a bicubic baseline
   in `baseline/`.
 
 ## Results
 
-No compute-node results yet. The next submitted job will generate bicubic,
-full-precision SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts and write
-`scoring/scores.json`.
+The first compute-node smoke job generated bicubic, full-precision
+SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts, but failed final
+validation because the evaluator used non-reference method keys for the FP32
+and MinMax runs.
+
+The generated scores also showed the all-layer 2-bit quantized SwinIR run was
+not usable: MinMax reached only 13.29 dB PSNR and HarmoQ reached 12.57 dB PSNR,
+well below bicubic and therefore not a valid reproduction of the core claim.
+This prompted a runner fix before any milestone above `none` is claimed.
 
 ## Remaining
 
-- Run the smoke job and inspect `scoring/scores.json`.
-- If the HarmoQ score is not above the simple MinMax baseline, diagnose the
-  quantization implementation and iterate before claiming `core_claim`.
+- Rerun the smoke job after fixing evaluator keys and restricting the compact
+  quantization target to the released SwinIR transformer linear path.
+- If the HarmoQ score is not above the simple MinMax baseline, continue
+  diagnosing the quantization implementation before claiming `core_claim`.
 - After the compact Set5 x2 target works, possible extensions are additional
   scale factors, datasets, HAT-S, and component ablations.
 
@@ -33,6 +40,10 @@ full-precision SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts and write
 - The upstream code contains related quantization utilities, but the closed-form
   SRC equation from the paper was not clearly exposed as a standalone component,
   so the compact runner implements it explicitly.
+- The first smoke job quantized all convolution layers in addition to
+  transformer linears and collapsed the 2-bit SR output. The main compact
+  target now leaves convolution and upsampling layers fixed, matching the
+  released SwinIR quantized-parameter path.
 
 ## Deviations from Paper
 
@@ -41,6 +52,12 @@ full-precision SwinIR-light, MinMax 2-bit, and HarmoQ 2-bit artifacts and write
   smoke job small and self-contained. This changes scale, not the PTQ procedure.
 - The compact runner applies the SRC closed-form update with a Laplacian
   structural projection derived from calibration activations. For transformer
-  token tensors this projection is summarized per channel, and for convolution
-  layers it is expanded across the flattened kernel dimensions. This preserves
-  the paper's SRC computation while keeping the compact run tractable.
+  token tensors this projection is summarized per channel. This preserves the
+  paper's SRC computation while keeping the compact run tractable.
+- The compact runner caps the relative norm of each SRC weight update at 0.10
+  to avoid destructive closed-form jumps when the calibration set is only Set5.
+  The SRC equation is still computed directly; the cap is a stability guard for
+  the reduced calibration scale.
+- The released HarmoQ code uses lower/upper clipping fake quantization. The
+  compact runner follows that clipping form for the main experiment while
+  retaining the paper's SRC, HSO, and ABR sequence.

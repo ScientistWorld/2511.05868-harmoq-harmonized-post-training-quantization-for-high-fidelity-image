@@ -10,9 +10,10 @@
 - Downloaded Set5 x2 and the released SwinIR-light x2 checkpoint.
 - Implemented the compact SRC, HSO, and ABR runner plus method-agnostic
   evaluation, but compute-node execution is not yet verified.
-- Audit fix: changed the runner from identity-projection/linear-only
-  quantization to Laplacian-projected SRC over both linear and convolution
-  layers.
+- First compute-node job ran end-to-end but produced collapsed 2-bit SR outputs
+  and failed validation because evaluator keys did not match `reference.json`.
+- Fixed evaluator keys and restored the compact quantization target to the
+  released SwinIR transformer linear path before resubmission.
 
 ## Stop Justification
 
