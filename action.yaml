@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: done
+action: submit
 gpus: 0
-test: false
+test: true
 milestone: core_claim
-notes: "Reproduced the compact HarmoQ core claim on SwinIR-light Set5 x2: HarmoQ 2-bit beats MinMax 2-bit while keeping the bit-width constraint fixed. Validation passes."
+notes: "Continuation audit CPU test: verify download/evaluate/validate scripts in the packaged container using existing HarmoQ, MinMax, FP32, and bicubic artifacts."

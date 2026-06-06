@@ -17,5 +17,10 @@
 - HarmoQ 2-bit reached 35.54 dB PSNR / 0.9435 SSIM, improving over MinMax 2-bit at 33.98 dB PSNR / 0.9285 SSIM under the same bit-width constraint.
 - `python validate.py --compare` passes with method/evaluation separation checks.
 
+### [2026-06-06 12:34] - core_claim
+- Continued from the reset `method_runs` audit state and reviewed `method/`, `eval/`, scripts, scoring files, and briefing files.
+- Confirmed the method implementation contains HarmoQ's SRC, HSO, and ABR computations rather than a surrogate model or hardcoded score path.
+- Restored `core_claim` after validating that evaluation is method-agnostic and reproduced scores come from generated artifacts.
+
 ## Stop Justification
 - Completed at milestone `core_claim`. The environment is packaged and validates; higher milestones would require additional datasets, scale factors, or backbones beyond the compact target.
