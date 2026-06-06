@@ -1,5 +1,5 @@
 action: submit
 gpus: 1
 test: true
-milestone: none
-notes: "Rerun after failed smoke job: evaluator keys fixed, stale bad scores removed, and HarmoQ compact target restored to 2-bit SwinIR transformer linears with asymmetric clipping plus SRC/HSO/ABR."
+milestone: method_runs
+notes: "Rerun after method_runs: fix HSO scaled-bound handling, apply SRC before HSO, lower SRC trust cap for Set5 calibration, and run ABR for 40 iterations to seek core_claim."

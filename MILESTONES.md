@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: none**
+**Current: method_runs**
 
 ## Progress Log
 
@@ -14,6 +14,16 @@
   and failed validation because evaluator keys did not match `reference.json`.
 - Fixed evaluator keys and restored the compact quantization target to the
   released SwinIR transformer linear path before resubmission.
+
+### [2026-06-06 12:04] - method_runs
+- Compute job `2f0d93bb-f88` completed successfully and validated the reusable
+  evaluation pipeline.
+- The paper's SRC+HSO+ABR path executed end-to-end on SwinIR-light Set5 x2,
+  producing 2-bit HarmoQ artifacts and `scoring/scores.json`.
+- The run does not support `core_claim` yet because HarmoQ scored 33.23 dB
+  PSNR, below the MinMax 2-bit baseline at 33.98 dB.
+- Next fix: correct HSO scaled-bound handling and restore the paper's SRC then
+  HSO order before rerunning.
 
 ## Stop Justification
 

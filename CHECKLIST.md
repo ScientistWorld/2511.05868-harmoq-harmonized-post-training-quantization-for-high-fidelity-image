@@ -8,8 +8,8 @@
 
 ## Scoring
 - [x] `scoring/reference.json` - paper's reported numbers
-- [ ] Workspace validated via `python validate.py --compare`
-- [ ] `scoring/scores.json` - reproduced numbers
+- [x] Workspace validated via `python validate.py --compare`
+- [x] `scoring/scores.json` - reproduced numbers
 - [x] `scoring/EXPERIMENTS.md`
 - [x] `scoring/TARGETS.md`
 - [x] `scoring/CONSTRAINTS.md`
@@ -34,7 +34,7 @@
 - [x] Pretrained SwinIR-light x2 checkpoint downloaded under `data/downloads/`
 
 ## Milestones
-- [ ] `method_runs`
+- [x] `method_runs`
 - [ ] `core_claim`
 - [ ] `core_claim_plus`
 - [ ] `secondary_claims`

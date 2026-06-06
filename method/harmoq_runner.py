@@ -104,13 +104,19 @@ class HarmoQLinear(nn.Module):
 
     def apply_hso(self) -> None:
         with torch.no_grad():
-            rx = (self.act_upper - self.act_lower).abs().clamp_min(1e-8)
-            rw = (self.weight_upper - self.weight_lower).abs().clamp_min(1e-8)
+            old_scale = self.scale.detach().clone().clamp(0.1, 10.0)
+            rx = ((self.act_upper - self.act_lower).abs() * old_scale).clamp_min(1e-8)
+            rw = ((self.weight_upper - self.weight_lower).abs() / old_scale).clamp_min(1e-8)
             # Equation (6). For equal bit-widths the integer factors cancel, but
             # they are kept here to match the paper's computation.
             numerator = rx * (2**self.bits - 1)
             denominator = rw * (2**self.bits - 1)
-            self.scale.copy_(torch.sqrt(numerator / denominator).clamp(0.1, 10.0))
+            new_scale = torch.sqrt(numerator / denominator).clamp(0.1, 10.0)
+            self.act_lower.mul_(old_scale / new_scale)
+            self.act_upper.mul_(old_scale / new_scale)
+            self.weight_lower.mul_(new_scale / old_scale)
+            self.weight_upper.mul_(new_scale / old_scale)
+            self.scale.copy_(new_scale)
 
     def laplacian_projection(self, channels: int) -> torch.Tensor:
         energies = []
@@ -143,7 +149,7 @@ class HarmoQLinear(nn.Module):
         diag = diag.clamp(0.25, 4.0)
         return torch.diag(diag)
 
-    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.10) -> None:
+    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.03) -> None:
         if not self.inputs:
             return
         x = torch.cat([t.reshape(-1, t.shape[-1]) for t in self.inputs], dim=0).float()
@@ -169,6 +175,8 @@ class HarmoQLinear(nn.Module):
         with torch.no_grad():
             self.weight.add_(delta_w.to(self.weight.device, dtype=self.weight.dtype))
             self.src_update_norm = float(delta_w.norm() / w_norm)
+            self.weight_lower.copy_(self.weight.detach().min())
+            self.weight_upper.copy_(self.weight.detach().max())
 
     def abr_step_loss(self) -> torch.Tensor:
         if not self.inputs:
@@ -246,11 +254,17 @@ class HarmoQConv2d(nn.Module):
 
     def apply_hso(self) -> None:
         with torch.no_grad():
-            rx = (self.act_upper - self.act_lower).abs().clamp_min(1e-8)
-            rw = (self.weight_upper - self.weight_lower).abs().clamp_min(1e-8)
+            old_scale = self.scale.detach().clone().clamp(0.1, 10.0)
+            rx = ((self.act_upper - self.act_lower).abs() * old_scale).clamp_min(1e-8)
+            rw = ((self.weight_upper - self.weight_lower).abs() / old_scale).clamp_min(1e-8)
             numerator = rx * (2**self.bits - 1)
             denominator = rw * (2**self.bits - 1)
-            self.scale.copy_(torch.sqrt(numerator / denominator).clamp(0.1, 10.0))
+            new_scale = torch.sqrt(numerator / denominator).clamp(0.1, 10.0)
+            self.act_lower.mul_(old_scale / new_scale)
+            self.act_upper.mul_(old_scale / new_scale)
+            self.weight_lower.mul_(new_scale / old_scale)
+            self.weight_upper.mul_(new_scale / old_scale)
+            self.scale.copy_(new_scale)
 
     def _cols(self, x: torch.Tensor) -> torch.Tensor:
         return F.unfold(
@@ -283,7 +297,7 @@ class HarmoQConv2d(nn.Module):
         diag = channel_diag.repeat_interleave(kernel_repeats)
         return torch.diag(diag)
 
-    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.10) -> None:
+    def apply_src(self, lam: float = 1e-2, max_rows: int = 4096, max_relative_norm: float = 0.03) -> None:
         if not self.inputs:
             return
         x = torch.cat([self._cols(t.float()) for t in self.inputs], dim=0)
@@ -314,6 +328,8 @@ class HarmoQConv2d(nn.Module):
         with torch.no_grad():
             self.weight.add_(delta_w.reshape_as(self.weight).to(self.weight.device, dtype=self.weight.dtype))
             self.src_update_norm = float(delta_w.norm() / (w_flat.norm() + 1e-12))
+            self.weight_lower.copy_(self.weight.detach().min())
+            self.weight_upper.copy_(self.weight.detach().max())
 
     def abr_step_loss(self) -> torch.Tensor:
         if not self.inputs:
@@ -427,8 +443,8 @@ def configure_quantization(
     for layer in layers:
         layer.init_minmax()
         if mode == "harmoq":
-            layer.apply_hso()
             layer.apply_src(lam=1e-2, max_relative_norm=src_max_relative_norm)
+            layer.apply_hso()
         layer.quant_enabled = True
 
     if mode == "harmoq" and abr_iters > 0:
@@ -470,7 +486,7 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, default=ROOT / "data/downloads/dataset/Set5")
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/harmoq")
     parser.add_argument("--abr-iters", type=int, default=40)
-    parser.add_argument("--src-max-relative-norm", type=float, default=0.10)
+    parser.add_argument("--src-max-relative-norm", type=float, default=0.03)
     parser.add_argument(
         "--quantize-conv",
         action="store_true",

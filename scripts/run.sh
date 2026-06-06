@@ -12,6 +12,6 @@ bash scripts/baseline.sh bicubic
 bash scripts/baseline.sh fp32
 bash scripts/baseline.sh minmax
 
-ABR_ITERS=20 bash scripts/method.sh
+ABR_ITERS=40 bash scripts/method.sh
 
 python validate.py --compare

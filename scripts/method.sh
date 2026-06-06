@@ -6,11 +6,13 @@ set -euo pipefail
 cd /home/user
 
 ABR_ITERS="${ABR_ITERS:-40}"
+SRC_MAX_RELATIVE_NORM="${SRC_MAX_RELATIVE_NORM:-0.03}"
 
 python method/harmoq_runner.py \
     --mode harmoq \
     --bits 2 \
     --abr-iters "$ABR_ITERS" \
+    --src-max-relative-norm "$SRC_MAX_RELATIVE_NORM" \
     --output outputs/harmoq
 
 bash scripts/evaluate.sh \

@@ -24,10 +24,21 @@ not usable: MinMax reached only 13.29 dB PSNR and HarmoQ reached 12.57 dB PSNR,
 well below bicubic and therefore not a valid reproduction of the core claim.
 This prompted a runner fix before any milestone above `none` is claimed.
 
+The second compute-node job validated successfully. Reproduced compact scores:
+
+- Bicubic: 33.67 dB PSNR / 0.9369 SSIM.
+- SwinIR-light FP32: 38.16 dB PSNR / 0.9656 SSIM.
+- MinMax 2-bit: 33.98 dB PSNR / 0.9285 SSIM.
+- HarmoQ 2-bit: 33.23 dB PSNR / 0.9059 SSIM.
+
+This reaches `method_runs` because SRC, HSO, and ABR execute end-to-end and the
+evaluation pipeline is valid. It is not `core_claim` because HarmoQ is still
+below the simple MinMax 2-bit baseline.
+
 ## Remaining
 
-- Rerun the smoke job after fixing evaluator keys and restricting the compact
-  quantization target to the released SwinIR transformer linear path.
+- Rerun the smoke job after fixing HSO scaled-bound handling and restoring the
+  paper's SRC-then-HSO ordering.
 - If the HarmoQ score is not above the simple MinMax baseline, continue
   diagnosing the quantization implementation before claiming `core_claim`.
 - After the compact Set5 x2 target works, possible extensions are additional
@@ -44,6 +55,9 @@ This prompted a runner fix before any milestone above `none` is claimed.
   transformer linears and collapsed the 2-bit SR output. The main compact
   target now leaves convolution and upsampling layers fixed, matching the
   released SwinIR quantized-parameter path.
+- The second smoke job showed that HSO was still harmful. The runner now
+  transforms clipping bounds into the scaled quantizer domains and applies SRC
+  before HSO, matching Algorithm 1 more closely.
 
 ## Deviations from Paper
 
@@ -54,7 +68,7 @@ This prompted a runner fix before any milestone above `none` is claimed.
   structural projection derived from calibration activations. For transformer
   token tensors this projection is summarized per channel. This preserves the
   paper's SRC computation while keeping the compact run tractable.
-- The compact runner caps the relative norm of each SRC weight update at 0.10
+- The compact runner caps the relative norm of each SRC weight update at 0.03
   to avoid destructive closed-form jumps when the calibration set is only Set5.
   The SRC equation is still computed directly; the cap is a stability guard for
   the reduced calibration scale.
