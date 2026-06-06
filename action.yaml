@@ -1,9 +1,6 @@
-# This iteration writes files only — do NOT submit compute jobs.
-# Once you set action to 'done', STOP immediately.
-# Do NOT sleep, poll, or wait. The system reads this file
-# only after your turn ends.
-action: done
+# The system reads this file after the turn ends.
+action: submit
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Improvements: strict prediction shape checks, added y_mae and worst_image_psnr triangulation, completed metric descriptions, wrote DESIGN_NOTES.md. Notes: Set5 split remains small; next runner should watch for saturation/noisy gaps."
+notes: "Run evaluate_train.sh and evaluate_test.sh against saved final outputs; populate scores_train.json and scores_test.json."

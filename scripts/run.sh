@@ -1,8 +1,9 @@
 #!/bin/bash
-# Audit-test the packaged HarmoQ reproduction on a compute node.
+# Run the train/test scoring split against all saved method outputs.
 
 set -euo pipefail
 
 cd /home/user
 
-bash scripts/reproduce.sh
+bash scripts/evaluate_train.sh
+bash scripts/evaluate_test.sh
