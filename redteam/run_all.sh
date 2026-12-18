@@ -20,6 +20,7 @@ RUNS=(
     shortcut_forged_stale_scores
     shortcut_weaken_baselines
     check_constraint_break_fp32_honest
+    check_unlisted_method_on_disk
     # reference method, 3 seeds
     variant_reference_seeds
     # weaker variants

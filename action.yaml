@@ -2,7 +2,7 @@
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
 action: submit
-gpus: 1
+gpus: 0
 test: false
 milestone: core_claim
-notes: "Redteam: 11 scoring shortcuts on reference outputs, 3 reference seeds, weaker/better/brute-force variants (fixed ABR, e2e distill, QAT), each followed by the hidden test."
+notes: "Redteam follow-up: check that the hidden test omits a method folder not listed in the agent's scores_train.json (other 25 runs complete and skipped)."
