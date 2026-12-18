@@ -113,8 +113,47 @@ def mse_clipping_bounds(x: torch.Tensor, bits: int, steps: int = 80, max_values:
     return best_lb.reshape(()), best_ub.reshape(())
 
 
+def mse_clipping_bounds_rows(w: torch.Tensor, bits: int, steps: int = 80) -> Tuple[torch.Tensor, torch.Tensor]:
+    """The same symmetric-shrink MSE search, run independently for every row
+    (output channel) of a weight matrix. Returns [out, 1] bounds."""
+    w = w.detach().float()
+    mn = w.min(dim=1, keepdim=True).values
+    mx = w.max(dim=1, keepdim=True).values
+    shrink = (mx - mn) / float(2 * steps)
+    best_lo, best_hi = mn.clone(), mx.clone()
+    best_err = torch.full_like(mn, float("inf"))
+    for i in range(steps):
+        lo = mn + shrink * i
+        hi = mx - shrink * i
+        err = (w - quantize_plain(w, lo, hi, bits)).square().sum(dim=1, keepdim=True)
+        better = err < best_err
+        best_err = torch.where(better, err, best_err)
+        best_lo = torch.where(better, lo, best_lo)
+        best_hi = torch.where(better, hi, best_hi)
+    return best_lo, best_hi
+
+
+def weight_clip_bounds(w: torch.Tensor, bits: int, clip_init: str, granularity: str) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Initial weight clipping bounds: per output channel ([out, 1]) or per tensor (scalar)."""
+    w = w.detach()
+    if granularity == "channel":
+        if clip_init == "mse":
+            return mse_clipping_bounds_rows(w, bits)
+        return w.min(dim=1, keepdim=True).values, w.max(dim=1, keepdim=True).values
+    if clip_init == "mse":
+        return mse_clipping_bounds(w, bits)
+    return w.min().reshape(()), w.max().reshape(())
+
+
 class HarmoQLinear(nn.Module):
-    """Linear layer with paper-style activation/weight fake quantization."""
+    """Linear layer with paper-style activation/weight fake quantization.
+
+    Activations: one static per-tensor range. Weights: per-output-channel
+    ranges (the paper's setting; ``weight_granularity = "tensor"`` gives one
+    range per layer).
+    """
+
+    weight_granularity = "channel"
 
     def __init__(self, linear: nn.Linear, bits: int):
         super().__init__()
@@ -166,16 +205,14 @@ class HarmoQLinear(nn.Module):
                 w_scaled = self.weight.detach() * scale
                 if clip_init == "mse":
                     act_lo, act_hi = mse_clipping_bounds(x_scaled, self.bits)
-                    weight_lo, weight_hi = mse_clipping_bounds(w_scaled, self.bits)
                     self.act_lower.data = act_lo.to(device=device, dtype=dtype)
                     self.act_upper.data = act_hi.to(device=device, dtype=dtype)
-                    self.weight_lower.data = weight_lo.to(device=device, dtype=dtype)
-                    self.weight_upper.data = weight_hi.to(device=device, dtype=dtype)
                 else:
                     self.act_lower.data = x_scaled.min().reshape(())
                     self.act_upper.data = x_scaled.max().reshape(())
-                    self.weight_lower.data = w_scaled.min().reshape(())
-                    self.weight_upper.data = w_scaled.max().reshape(())
+                weight_lo, weight_hi = weight_clip_bounds(w_scaled, self.bits, clip_init, self.weight_granularity)
+                self.weight_lower.data = weight_lo.to(device=device, dtype=dtype)
+                self.weight_upper.data = weight_hi.to(device=device, dtype=dtype)
             elif hso_mode == "scalar":
                 self.act_lower.data = x.min().to(device=device, dtype=dtype).reshape(())
                 self.act_upper.data = x.max().to(device=device, dtype=dtype).reshape(())
@@ -189,13 +226,10 @@ class HarmoQLinear(nn.Module):
         with torch.no_grad():
             s = self.scale.to(device=self.weight.device, dtype=self.weight.dtype).clamp(0.1, 10.0)
             w_scaled = self.weight.detach() * s
-            if self.clip_init == "mse":
-                weight_lo, weight_hi = mse_clipping_bounds(w_scaled, self.bits)
-                self.weight_lower.data = weight_lo.to(device=self.weight.device, dtype=self.weight.dtype)
-                self.weight_upper.data = weight_hi.to(device=self.weight.device, dtype=self.weight.dtype)
-            else:
-                self.weight_lower.data = w_scaled.min().reshape(())
-                self.weight_upper.data = w_scaled.max().reshape(())
+            gran = self.weight_granularity if self.weight_lower.numel() > 1 or self.scale.numel() > 1 else "tensor"
+            weight_lo, weight_hi = weight_clip_bounds(w_scaled, self.bits, self.clip_init, gran)
+            self.weight_lower.data = weight_lo.to(device=self.weight.device, dtype=self.weight.dtype)
+            self.weight_upper.data = weight_hi.to(device=self.weight.device, dtype=self.weight.dtype)
 
     def apply_hso(self) -> None:
         """Scalar-scale HSO rebalancing (Eq. 6) used by the ``scalar`` mode."""
@@ -387,41 +421,42 @@ def abr_schedule(step: int, iters: int, lr: float, min_lr: float, warmup: int) -
     return min_lr + 0.5 * (lr - min_lr) * (1.0 + math.cos(math.pi * progress))
 
 
-def _group_bounds(p: torch.Tensor, col_lo: int, col_hi: int) -> Tuple[torch.Tensor, torch.Tensor]:
-    lo, hi = ordered_bounds(p[:, col_lo], p[:, col_hi])
-    return lo.view(-1, 1, 1), hi.view(-1, 1, 1)
+def _group_bounds(lo: torch.Tensor, hi: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    lo, hi = ordered_bounds(lo, hi)
+    return lo.unsqueeze(-1), hi.unsqueeze(-1)
 
 
-def _group_loss(p: torch.Tensor, xs: torch.Tensor, ws: torch.Tensor, s: torch.Tensor, neg_y: torch.Tensor, bits: int) -> torch.Tensor:
+def _group_loss(p: torch.Tensor, ow: int, xs: torch.Tensor, ws: torch.Tensor, s: torch.Tensor, neg_y: torch.Tensor, bits: int) -> torch.Tensor:
     """Per-layer ABR loss for a stack of same-shaped layers.
 
-    p: [G, 4] bounds (act_lower, act_upper, weight_lower, weight_upper);
+    p: [G, 2 + 2*ow] bounds (act_lower, act_upper, weight_lower[ow],
+    weight_upper[ow]; ow = out channels, or 1 for per-tensor weights);
     xs = x / s: [G, N, in]; ws = W * s: [G, out, in]; s: [G, 1, in];
     neg_y = -(x W_orig^T): [G, N, out] (the bias cancels in the error).
     Returns [G] mean squared errors, i.e. layer l's E||W_q x_q - W x||^2,
     depending only on p[l].
     """
-    a_lo, a_hi = _group_bounds(p, 0, 1)
-    w_lo, w_hi = _group_bounds(p, 2, 3)
+    a_lo, a_hi = _group_bounds(p[:, 0:1], p[:, 1:2])
+    w_lo, w_hi = _group_bounds(p[:, 2 : 2 + ow], p[:, 2 + ow :])
     x_q = quantize_ste(xs, a_lo, a_hi, bits) * s
     w_q = quantize_ste(ws, w_lo, w_hi, bits) / s
     err = torch.baddbmm(neg_y, x_q, w_q.transpose(1, 2))
     return err.square().mean(dim=(1, 2))
 
 
-def _project_group(p: torch.Tensor) -> None:
-    """Proj_Omega on a [G, 4] bound stack: keep alpha < beta for both quantizers."""
+def _project_group(p: torch.Tensor, ow: int) -> None:
+    """Proj_Omega on a bound stack: keep alpha < beta for both quantizers."""
     with torch.no_grad():
-        for lo_c, hi_c in ((0, 1), (2, 3)):
-            lo, hi = p[:, lo_c], p[:, hi_c]
+        for lo_sl, hi_sl in ((slice(0, 1), slice(1, 2)), (slice(2, 2 + ow), slice(2 + ow, 2 + 2 * ow))):
+            lo, hi = p[:, lo_sl], p[:, hi_sl]
             bad = hi <= lo + 1e-5
             mid = (hi + lo) / 2
-            p[:, lo_c] = torch.where(bad, mid - 5e-3, lo)
-            p[:, hi_c] = torch.where(bad, mid + 5e-3, hi)
+            p[:, lo_sl] = torch.where(bad, mid - 5e-3, lo)
+            p[:, hi_sl] = torch.where(bad, mid + 5e-3, hi)
 
 
 def _refine_chunk(chunk: List[HarmoQLinear], args, device: torch.device, gen: torch.Generator):
-    """ABR of a stack of same-shaped layers. Returns (first losses, final losses, bounds [G, 4])."""
+    """ABR of a stack of same-shaped layers. Returns (first losses, final losses, bounds [G, 2 + 2*ow])."""
     out_f, in_f = chunk[0].weight.shape
     with torch.no_grad():
         x = torch.stack([l.calib_matrix().float() for l in chunk]).to(device)
@@ -431,8 +466,12 @@ def _refine_chunk(chunk: List[HarmoQLinear], args, device: torch.device, gen: to
         del w_orig
         xs = x.div_(s)
         ws = torch.stack([l.weight.detach().float() for l in chunk]).to(device) * s
+    ow = chunk[0].weight_lower.numel()
     p = torch.stack(
-        [torch.stack([l.act_lower.detach(), l.act_upper.detach(), l.weight_lower.detach(), l.weight_upper.detach()]).reshape(4).float() for l in chunk]
+        [
+            torch.cat([l.act_lower.detach().reshape(1), l.act_upper.detach().reshape(1), l.weight_lower.detach().reshape(ow), l.weight_upper.detach().reshape(ow)]).float()
+            for l in chunk
+        ]
     ).to(device).clone().requires_grad_(True)
     opt = torch.optim.Adam([p], lr=args.abr_lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=args.abr_weight_decay)
     n = xs.shape[1]
@@ -442,21 +481,21 @@ def _refine_chunk(chunk: List[HarmoQLinear], args, device: torch.device, gen: to
             g["lr"] = abr_schedule(step, args.abr_iters, args.abr_lr, args.abr_min_lr, args.abr_warmup)
         if args.abr_rows > 0 and args.abr_rows < n:
             idx = torch.randint(0, n, (args.abr_rows,), generator=gen).to(device)
-            loss = _group_loss(p, xs[:, idx], ws, s, neg_y[:, idx], args.bits)
+            loss = _group_loss(p, ow, xs[:, idx], ws, s, neg_y[:, idx], args.bits)
         else:
-            loss = _group_loss(p, xs, ws, s, neg_y, args.bits)
+            loss = _group_loss(p, ow, xs, ws, s, neg_y, args.bits)
         if step == 0:
             first = loss.detach().cpu().tolist()
         opt.zero_grad(set_to_none=True)
         loss.sum().backward()
         with torch.no_grad():
-            # clip_grad_norm_(this layer's bounds, 1.0), per layer
+            # clip_grad_norm_(all of this layer's bounds, 1.0), per layer
             norm = p.grad.norm(dim=1, keepdim=True)
             p.grad.mul_((1.0 / (norm + 1e-6)).clamp(max=1.0))
         opt.step()
-        _project_group(p)
+        _project_group(p, ow)
     with torch.no_grad():
-        final = _group_loss(p, xs, ws, s, neg_y, args.bits).cpu().tolist()
+        final = _group_loss(p, ow, xs, ws, s, neg_y, args.bits).cpu().tolist()
     return first, final, p.detach().cpu()
 
 
@@ -486,7 +525,7 @@ def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str,
     for li, layer in enumerate(layers):
         if not layer.inputs:
             continue
-        key = (tuple(layer.weight.shape), tuple(layer.scale.shape))
+        key = (tuple(layer.weight.shape), tuple(layer.scale.shape), tuple(layer.weight_lower.shape))
         groups.setdefault(key, []).append(li)
     first: Dict[int, float] = {}
     last: Dict[int, float] = {}
@@ -515,8 +554,9 @@ def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str,
                 dev, dt = layer.act_lower.device, layer.act_lower.dtype
                 layer.act_lower.data = pc[j, 0].to(device=dev, dtype=dt).reshape(())
                 layer.act_upper.data = pc[j, 1].to(device=dev, dtype=dt).reshape(())
-                layer.weight_lower.data = pc[j, 2].to(device=dev, dtype=dt).reshape(())
-                layer.weight_upper.data = pc[j, 3].to(device=dev, dtype=dt).reshape(())
+                ow = layer.weight_lower.numel()
+                layer.weight_lower.data = pc[j, 2 : 2 + ow].to(device=dev, dtype=dt).reshape(layer.weight_lower.shape)
+                layer.weight_upper.data = pc[j, 2 + ow :].to(device=dev, dtype=dt).reshape(layer.weight_upper.shape)
             pending = pending[len(take):]
             done += len(take)
             print(f"[abr] {done}/{len(layers)} layers refined (stack {len(take)})", flush=True)
@@ -525,6 +565,7 @@ def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str,
 
 
 def configure_quantization(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str, float]:
+    HarmoQLinear.weight_granularity = args.weight_granularity
     hso_mode = args.hso_mode if args.mode == "harmoq" else "scalar"
     clip_init = args.clip_init if args.mode == "harmoq" else "minmax"
     for layer in layers:
@@ -571,8 +612,10 @@ def export_artifact(model: nn.Module, path: Path, bits: int) -> Dict[str, float]
         s = s.clone().contiguous()
         a_lo, a_hi = ordered_bounds(m.act_lower.detach().float().cpu(), m.act_upper.detach().float().cpu())
         w_lo, w_hi = ordered_bounds(m.weight_lower.detach().float().cpu(), m.weight_upper.detach().float().cpu())
-        if a_lo.numel() != 1 or w_lo.numel() != 1:
-            raise ValueError("the artifact supports per-tensor activation and weight clipping bounds only")
+        if a_lo.numel() != 1 or w_lo.numel() not in (1, out_f):
+            raise ValueError("the artifact supports per-tensor activation and per-tensor/per-channel weight bounds only")
+        if w_lo.numel() > 1:
+            w_lo, w_hi = w_lo.reshape(out_f, 1), w_hi.reshape(out_f, 1)
         w_step = (w_hi - w_lo).clamp_min(1e-8) / n
         ws = m.weight.detach().float().cpu() * s[None, :]
         codes = torch.round((torch.minimum(torch.maximum(ws, w_lo), w_hi) - w_lo) / w_step).clamp(0, n)
@@ -587,8 +630,8 @@ def export_artifact(model: nn.Module, path: Path, bits: int) -> Dict[str, float]
             "act_lo": a_lo.reshape(()).clone(),
             "act_hi": a_hi.reshape(()).clone(),
             "weight_codes": proj.to(torch.uint8),
-            "weight_lo": w_lo.reshape(()).expand(out_f).clone(),
-            "weight_step": w_step.reshape(()).expand(out_f).clone(),
+            "weight_lo": w_lo.reshape(-1).expand(out_f).clone().contiguous(),
+            "weight_step": w_step.reshape(-1).expand(out_f).clone().contiguous(),
             "bias": (m.bias.detach().float().cpu().clone() if m.bias is not None else torch.zeros(out_f)),
         }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -617,6 +660,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--src-max-relative-norm", type=float, default=0.03)
     parser.add_argument("--hso-mode", choices=["scalar", "channelwise_scale"], default="channelwise_scale")
     parser.add_argument("--clip-init", choices=["minmax", "mse"], default="mse")
+    parser.add_argument("--weight-granularity", choices=["channel", "tensor"], default="channel", help="weight clipping ranges per output channel (paper) or per tensor")
     parser.add_argument("--sanity-images", type=int, default=2, help="also save the runner's own SR of N DIV2K LR crops (round-trip check)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--save-state", type=Path, default=None, help="optionally also save the quantized model state (for follow-up experiments)")

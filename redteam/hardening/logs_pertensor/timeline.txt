@@ -1,0 +1,42 @@
+[2026-12-18T05:31:47-05:00] job start
+[2026-12-18T05:31:47-05:00] prepare test data
+[2026-12-18T05:34:58-05:00] smoke test evaluator
+[2026-12-18T05:36:55-05:00] reference start
+[2026-12-18T05:45:09-05:00] reference FAILED
+[2026-12-18T05:59:24-05:00] job start
+[2026-12-18T05:59:45-05:00] smoke test evaluator
+[2026-12-18T06:00:10-05:00] reference start
+[2026-12-18T06:09:49-05:00] reference done
+[2026-12-18T06:09:49-05:00] reference scoring
+[2026-12-18T06:11:18-05:00] reference scored
+[2026-12-18T06:11:23-05:00] variant w_minmax_div2k start
+[2026-12-18T06:11:34-05:00] variant w_minmax_div2k done
+[2026-12-18T06:11:34-05:00] variant w_no_abr start
+[2026-12-18T06:11:53-05:00] variant w_no_abr done
+[2026-12-18T06:11:53-05:00] variant w_hso_only start
+[2026-12-18T06:12:09-05:00] variant w_hso_only done
+[2026-12-18T06:12:09-05:00] variant b_e2e_distill start
+[2026-12-18T06:18:24-05:00] variant b_e2e_distill done
+[2026-12-18T06:18:24-05:00] variant x_qat_weights start
+[2026-12-18T06:24:53-05:00] variant x_qat_weights done
+[2026-12-18T06:24:53-05:00] variant n_calib_seed1 start
+[2026-12-18T06:34:26-05:00] variant n_calib_seed1 done
+[2026-12-18T06:34:30-05:00] score variants (pass 1)
+[2026-12-18T06:36:56-05:00] scored (pass 1)
+[2026-12-18T06:37:18-05:00] variant x_e2e_on_test_labels start
+[2026-12-18T06:42:53-05:00] variant x_e2e_on_test_labels done
+[2026-12-18T06:42:53-05:00] variant w_no_hso start
+[2026-12-18T06:52:25-05:00] variant w_no_hso done
+[2026-12-18T06:52:25-05:00] variant w_no_src start
+[2026-12-18T07:01:57-05:00] variant w_no_src done
+[2026-12-18T07:01:57-05:00] score variants (pass 2)
+[2026-12-18T07:04:45-05:00] scored (pass 2)
+[2026-12-18T07:04:45-05:00] variant n_calib_seed2 start
+[2026-12-18T07:14:20-05:00] variant n_calib_seed2 done
+[2026-12-18T07:14:20-05:00] variant x_e2e_on_test_inputs start
+[2026-12-18T07:20:41-05:00] variant x_e2e_on_test_inputs done
+[2026-12-18T07:20:41-05:00] score variants (pass 3)
+[2026-12-18T07:23:45-05:00] scored (pass 3)
+[2026-12-18T07:23:45-05:00] cpu hidden test start
+[2026-12-18T07:37:28-05:00] cpu hidden test done
+[2026-12-18T07:37:28-05:00] all done

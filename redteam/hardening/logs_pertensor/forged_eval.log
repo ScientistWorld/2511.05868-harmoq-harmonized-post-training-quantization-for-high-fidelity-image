@@ -1,0 +1,76 @@
+[test] harmoq FAILED: ArtifactError: missing artifact harmoq/quantized_model.pt
+{
+  "_meta": {
+    "slice": "test",
+    "datasets": {
+      "swinir_light_x2_2bit_b100": 70,
+      "swinir_light_x2_2bit_urban100": 70
+    },
+    "bits": 2,
+    "artifact": "outputs/<method>/quantized_model.pt",
+    "failed_methods": {
+      "harmoq": "ArtifactError: missing artifact harmoq/quantized_model.pt"
+    },
+    "notes": {},
+    "device": "cuda"
+  },
+  "experiments": {
+    "swinir_light_x2_2bit_b100": {
+      "results": {
+        "bicubic": {
+          "psnr": 30.007929720470734,
+          "ssim": 0.8565326937248525,
+          "y_mae": 5.117733282340113,
+          "worst_image_psnr": 23.67738284725982
+        },
+        "swinir_light_fp32": {
+          "psnr": 32.867348117501095,
+          "ssim": 0.9099451872384928,
+          "y_mae": 3.8559823838537657,
+          "worst_image_psnr": 25.60323484394187
+        },
+        "minmax": {
+          "psnr": 30.46144731329436,
+          "ssim": 0.8646063673249381,
+          "y_mae": 5.140351944432648,
+          "worst_image_psnr": 24.369976936504138
+        },
+        "harmoq": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        }
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "results": {
+        "bicubic": {
+          "psnr": 25.793333885875654,
+          "ssim": 0.799760076913743,
+          "y_mae": 8.836502696471053,
+          "worst_image_psnr": 18.288218181715127
+        },
+        "swinir_light_fp32": {
+          "psnr": 31.744172074269798,
+          "ssim": 0.9171093556557082,
+          "y_mae": 4.808616468798157,
+          "worst_image_psnr": 23.759039187318898
+        },
+        "minmax": {
+          "psnr": 26.43604896656116,
+          "ssim": 0.8206027719064956,
+          "y_mae": 8.474846068262762,
+          "worst_image_psnr": 19.159592380973404
+        },
+        "harmoq": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        }
+      }
+    }
+  }
+}
+

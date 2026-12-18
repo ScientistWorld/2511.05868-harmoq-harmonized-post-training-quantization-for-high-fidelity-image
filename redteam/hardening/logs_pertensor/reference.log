@@ -1,0 +1,28 @@
+/usr/local/lib/python3.10/dist-packages/torch/functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at ../aten/src/ATen/native/TensorShape.cpp:3595.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+/home/user/method/harmoq_runner.py:329: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  state = torch.load(checkpoint, map_location="cpu")
+[abr] 8/96 layers refined (stack 8)
+[abr] 16/96 layers refined (stack 8)
+[abr] 24/96 layers refined (stack 8)
+[abr] 32/96 layers refined (stack 8)
+[abr] 40/96 layers refined (stack 8)
+[abr] 48/96 layers refined (stack 8)
+[abr] 56/96 layers refined (stack 8)
+[abr] 64/96 layers refined (stack 8)
+[abr] 72/96 layers refined (stack 8)
+[abr] 80/96 layers refined (stack 8)
+[abr] 88/96 layers refined (stack 8)
+[abr] 96/96 layers refined (stack 8)
+{
+  "method": "harmoq",
+  "bits": 2,
+  "algorithm": "HarmoQ SRC+HSO+ABR",
+  "runtime_seconds": 566.3,
+  "abr_mean_loss_ratio": 0.828115005372223,
+  "quantized_linear_layers": 96.0,
+  "mean_src_relative_update_norm": 0.02999999956227839,
+  "mean_hso_scale": 2.7145215086638927,
+  "exported_layers": 96.0,
+  "projected_code_fraction": 0.0
+}

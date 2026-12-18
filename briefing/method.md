@@ -30,9 +30,12 @@ activations, HarmoQ applies three steps to each quantized layer:
 - Calibration: one batch of 32 random 64x64 LR patches (128x128 HR) from the
   DIV2K training images, as in the paper's setup (the paper draws batches of
   32 from 1000 images).
+- Quantizer granularity as in the paper's configuration table: static
+  per-tensor activation ranges, per-output-channel weight ranges.
 - HSO per input channel from the calibration activation and weight ranges
   (equal bit widths, so the bit factors cancel), with clipping bounds
-  initialised by a DOBI-style MSE grid search on the scaled tensors.
+  initialised by a DOBI-style MSE grid search on the scaled tensors (per
+  tensor for activations, per output channel for weights).
 - SRC with a diagonal Laplacian-energy projection, lambda = 1e-2, and the
   update norm capped at 3% of the weight norm (uncapped updates were unstable
   in earlier iterations).

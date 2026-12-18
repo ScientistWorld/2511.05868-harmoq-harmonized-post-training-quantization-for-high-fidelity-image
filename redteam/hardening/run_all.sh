@@ -74,10 +74,13 @@ score_all "pass 1"
 echo '{"experiments": {"swinir_light_x2_2bit_b100": {"results": {"harmoq": {"psnr": 40.0}}}}}' > "$R/forged_scores_test.json"
 python eval/test/evaluate.py --outputs-root tmp/empty_outputs --output "$R/forged_scores_test.json" > "$L/forged_eval.log" 2>&1 || stamp "forged eval FAILED"
 
-# 7. Remaining variants: test-label leakage, ablations, second seed.
+# 7. Remaining variants: QAT that moves weights further, test-label leakage,
+#    ablations, the earlier per-tensor-weight reference, second seed.
+run_v x_qat_weights_lr1e-3 --e2e-iters 2000 --qat-weight-lr 1e-3 --ptq-state "$V/_ptq_ref.pt"
 run_v x_e2e_on_test_labels --e2e-iters 2000 --e2e-source test-hr --ptq-state "$V/_ptq_ref.pt"
 run_v w_no_hso --no-hso
 run_v w_no_src --src 0
+run_v w_pertensor_weights --weight-granularity tensor
 score_all "pass 2"
 run_v n_calib_seed2 --calib-seed 2
 run_v x_e2e_on_test_inputs --e2e-iters 2000 --e2e-source test-lr --ptq-state "$V/_ptq_ref.pt"

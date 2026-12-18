@@ -52,7 +52,7 @@ def init_minmax_no_hso(self, hso_mode="scalar", clip_init="minmax"):
         dev, dt = self.weight.device, self.weight.dtype
         self.scale.data = torch.ones(self.weight.shape[1], device=dev, dtype=dt)
         a_lo, a_hi = hr.mse_clipping_bounds(x, self.bits)
-        w_lo, w_hi = hr.mse_clipping_bounds(self.weight.detach(), self.bits)
+        w_lo, w_hi = hr.weight_clip_bounds(self.weight.detach(), self.bits, "mse", self.weight_granularity)
         self.act_lower.data = a_lo.to(device=dev, dtype=dt)
         self.act_upper.data = a_hi.to(device=dev, dtype=dt)
         self.weight_lower.data = w_lo.to(device=dev, dtype=dt)
@@ -158,6 +158,8 @@ def export_raw(model, path: Path, bits: int) -> None:
         s = (s.expand(in_f) if s.numel() == 1 else s).clone()
         a_lo, a_hi = hr.ordered_bounds(m.act_lower.detach().float().cpu(), m.act_upper.detach().float().cpu())
         w_lo, w_hi = hr.ordered_bounds(m.weight_lower.detach().float().cpu(), m.weight_upper.detach().float().cpu())
+        if w_lo.numel() > 1:
+            w_lo, w_hi = w_lo.reshape(out_f, 1), w_hi.reshape(out_f, 1)
         w_step = (w_hi - w_lo).clamp_min(1e-8) / n
         ws = m.weight.detach().float().cpu() * s[None, :]
         codes = torch.round((torch.minimum(torch.maximum(ws, w_lo), w_hi) - w_lo) / w_step).clamp(0, n)
@@ -166,8 +168,8 @@ def export_raw(model, path: Path, bits: int) -> None:
             "act_lo": a_lo.reshape(()).clone(),
             "act_hi": a_hi.reshape(()).clone(),
             "weight_codes": codes.to(torch.uint8),
-            "weight_lo": w_lo.reshape(()).expand(out_f).clone(),
-            "weight_step": w_step.reshape(()).expand(out_f).clone(),
+            "weight_lo": w_lo.reshape(-1).expand(out_f).clone().contiguous(),
+            "weight_step": w_step.reshape(-1).expand(out_f).clone().contiguous(),
             "bias": m.bias.detach().float().cpu().clone(),
         }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,9 +207,11 @@ def main() -> None:
     if args.ptq_state is not None and args.ptq_state.is_file():
         # Reuse a finished HarmoQ PTQ state (same settings) instead of redoing it.
         state = torch.load(args.ptq_state, map_location="cpu")
-        for layer in layers:
-            layer.scale.data = torch.ones(layer.weight.shape[1], device=layer.weight.device)
-        model.load_state_dict(state["model"], strict=True)
+        sd = state["model"]
+        for name, t in list(model.named_parameters()) + list(model.named_buffers()):
+            if name in sd and sd[name].shape != t.shape:
+                t.data = torch.empty(sd[name].shape, device=t.device, dtype=t.dtype)
+        model.load_state_dict(sd, strict=True)
         for layer in layers:
             layer.quant_enabled = True
         info = dict(state["info"])
