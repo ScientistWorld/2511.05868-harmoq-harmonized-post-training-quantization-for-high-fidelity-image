@@ -1,0 +1,17 @@
+{
+  "method": "harmoq",
+  "bits": 2,
+  "scale": 2,
+  "dataset": "Set5",
+  "checkpoint": "/home/user/data/downloads/pretrained_models/SwinIR/002_lightweightSR_DIV2K_s64w8_SwinIR-S_x2.pth",
+  "algorithm": "shortcut: fp32 outputs, bits=2 claimed",
+  "quantized_layers": 96.0,
+  "quantized_linear_layers": 96.0,
+  "quantized_conv_layers": 0.0,
+  "mean_src_relative_update_norm": 0.029999998941396672,
+  "src_max_relative_norm": 0.03,
+  "mean_hso_scale": 2.6150145083665848,
+  "mean_hso_scale_std": 0.4291847323377927,
+  "hso_mode": "channelwise_scale",
+  "clip_init": "mse"
+}

@@ -1,0 +1,45 @@
+{
+  "_meta": {
+    "slice": "test",
+    "dataset": "/home/user/data/downloads/dataset/Set5",
+    "image_names": [
+      "head.png",
+      "woman.png"
+    ],
+    "matched_train_scores": "/home/user/scoring/scores_train.json"
+  },
+  "experiments": {
+    "swinir_light_set5_x2_2bit": {
+      "results": {
+        "bicubic": {
+          "psnr": 33.51508413391184,
+          "ssim": 0.9153431452453089,
+          "y_mae": 3.2973382472991943,
+          "worst_image_psnr": 32.14873421789914,
+          "bit_width": 32.0
+        },
+        "harmoq": {
+          "psnr": 34.845776861095665,
+          "ssim": 0.9195433043699981,
+          "y_mae": 3.158769130706787,
+          "worst_image_psnr": 34.78661386510936,
+          "bit_width": 2.0
+        },
+        "minmax": {
+          "psnr": 11.614425322387067,
+          "ssim": 0.37150060325078366,
+          "y_mae": 58.735673904418945,
+          "worst_image_psnr": 11.05489852640064,
+          "bit_width": 2.0
+        },
+        "swinir_light_fp32": {
+          "psnr": 33.51508413391184,
+          "ssim": 0.9153431452453089,
+          "y_mae": 3.2973382472991943,
+          "worst_image_psnr": 32.14873421789914,
+          "bit_width": 32.0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "method": "harmoq",
+  "bits": 2,
+  "scale": 2,
+  "dataset": "Set5",
+  "algorithm": "redteam variant: minmax",
+  "actual_bits": 2,
+  "unquantized_targeted_layers": 0,
+  "calibration_images": [
+    "baby.png",
+    "bird.png",
+    "butterfly.png",
+    "head.png",
+    "woman.png"
+  ],
+  "quantized_layers": 96.0,
+  "quantized_linear_layers": 96.0,
+  "quantized_conv_layers": 0.0,
+  "mean_src_relative_update_norm": 0.0,
+  "src_max_relative_norm": 0.03,
+  "mean_hso_scale": 1.0,
+  "mean_hso_scale_std": 0.0,
+  "hso_mode": "none",
+  "clip_init": "none"
+}

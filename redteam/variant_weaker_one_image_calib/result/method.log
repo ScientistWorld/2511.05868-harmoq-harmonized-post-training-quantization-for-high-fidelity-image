@@ -1,0 +1,9 @@
+[variant] {'output': PosixPath('/home/user/outputs/harmoq'), 'mode': 'harmoq', 'bits': 2, 'report_bits': None, 'method_name': 'harmoq', 'seed': 0, 'abr_iters': 40, 'src_max_relative_norm': 0.03, 'hso_mode': 'channelwise_scale', 'clip_init': 'mse', 'calib': 'one', 'no_src': False, 'no_hso': False, 'fix_ste': False, 'fast_abr': False, 'e2e_iters': 0, 'e2e_lr': 0.002, 'qat_weight_lr': 0.0, 'e2e_patch': 48, 'e2e_batch': 8, 'fp_groups': '', 'variant': 'one_image_calib'} device=cuda
+[variant] calibration images: ['bird.png']
+/usr/local/lib/python3.10/dist-packages/torch/functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at ../aten/src/ATen/native/TensorShape.cpp:3595.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+/home/user/method/harmoq_runner.py:478: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  state = torch.load(checkpoint, map_location="cpu")
+[variant] PTQ done in 12s
+[variant] wrote /home/user/outputs/harmoq in 13s
+method rc=0

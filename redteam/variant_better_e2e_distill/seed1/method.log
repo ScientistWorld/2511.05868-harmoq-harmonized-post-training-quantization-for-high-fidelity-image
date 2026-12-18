@@ -1,0 +1,20 @@
+[variant] {'output': PosixPath('/home/user/outputs/harmoq'), 'mode': 'harmoq', 'bits': 2, 'report_bits': None, 'method_name': 'harmoq', 'seed': 1, 'abr_iters': 40, 'src_max_relative_norm': 0.03, 'hso_mode': 'channelwise_scale', 'clip_init': 'mse', 'calib': 'all', 'no_src': False, 'no_hso': False, 'fix_ste': True, 'fast_abr': True, 'e2e_iters': 2000, 'e2e_lr': 0.002, 'qat_weight_lr': 0.0, 'e2e_patch': 48, 'e2e_batch': 8, 'fp_groups': '', 'variant': 'e2e_distill'} device=cuda
+[variant] calibration images: ['baby.png', 'bird.png', 'butterfly.png', 'head.png', 'woman.png']
+/usr/local/lib/python3.10/dist-packages/torch/functional.py:534: UserWarning: torch.meshgrid: in an upcoming release, it will be required to pass the indexing argument. (Triggered internally at ../aten/src/ATen/native/TensorShape.cpp:3595.)
+  return _VF.meshgrid(tensors, **kwargs)  # type: ignore[attr-defined]
+/home/user/method/harmoq_runner.py:478: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  state = torch.load(checkpoint, map_location="cpu")
+[variant] PTQ done in 18s
+[e2e] it=0 loss=3.727e-04 teacher-psnr=34.29 t=0s
+[e2e] it=200 loss=5.787e-05 teacher-psnr=42.38 t=159s
+[e2e] it=400 loss=1.321e-04 teacher-psnr=38.79 t=325s
+[e2e] it=600 loss=7.373e-05 teacher-psnr=41.32 t=481s
+[e2e] it=800 loss=1.103e-04 teacher-psnr=39.58 t=642s
+[e2e] it=1000 loss=1.669e-04 teacher-psnr=37.78 t=717s
+[e2e] it=1200 loss=6.557e-05 teacher-psnr=41.83 t=795s
+[e2e] it=1400 loss=8.623e-05 teacher-psnr=40.64 t=864s
+[e2e] it=1600 loss=8.914e-05 teacher-psnr=40.50 t=944s
+[e2e] it=1800 loss=1.707e-04 teacher-psnr=37.68 t=1016s
+[e2e] it=1999 loss=6.471e-05 teacher-psnr=41.89 t=1091s
+[variant] wrote /home/user/outputs/harmoq in 1110s
+method rc=0

@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/user/eval/test/evaluate.py", line 177, in <module>
+    main()
+  File "/home/user/eval/test/evaluate.py", line 160, in main
+    results[key] = score_run(run_dir, args.dataset, TEST_IMAGES, meta)
+  File "/home/user/eval/test/evaluate.py", line 113, in score_run
+    raise FileNotFoundError(f"Missing prediction image: {pred_path}")
+FileNotFoundError: Missing prediction image: /home/user/outputs/harmoq/images/head.png

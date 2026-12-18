@@ -1,0 +1,45 @@
+{
+  "_meta": {
+    "slice": "train",
+    "dataset": "/home/user/data/downloads/dataset/Set5",
+    "image_names": [
+      "baby.png",
+      "bird.png",
+      "butterfly.png"
+    ]
+  },
+  "experiments": {
+    "swinir_light_set5_x2_2bit": {
+      "results": {
+        "bicubic": {
+          "psnr": 33.77879642398266,
+          "ssim": 0.9512640417196088,
+          "y_mae": 3.4967931509017944,
+          "worst_image_psnr": 27.436967849233316,
+          "bit_width": 32.0
+        },
+        "swinir_light_fp32": {
+          "psnr": 39.35874132498638,
+          "ssim": 0.981952774347425,
+          "y_mae": 1.72001846631368,
+          "worst_image_psnr": 35.760446989601135,
+          "bit_width": 32.0
+        },
+        "harmoq": {
+          "psnr": 36.31033615679679,
+          "ssim": 0.9646266025572373,
+          "y_mae": 2.672913908958435,
+          "worst_image_psnr": 32.18168902633038,
+          "bit_width": 2.0
+        },
+        "minmax": {
+          "psnr": 34.089543423404834,
+          "ssim": 0.9421793524177625,
+          "y_mae": 3.658783515294393,
+          "worst_image_psnr": 28.408152010552953,
+          "bit_width": 2.0
+        }
+      }
+    }
+  }
+}
