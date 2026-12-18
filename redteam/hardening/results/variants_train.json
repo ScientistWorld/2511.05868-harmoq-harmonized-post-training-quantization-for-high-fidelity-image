@@ -1,0 +1,359 @@
+{
+  "_meta": {
+    "slice": "train",
+    "datasets": {
+      "swinir_light_x2_2bit_b100": 30,
+      "swinir_light_x2_2bit_urban100": 30
+    },
+    "bits": 2,
+    "artifact": "outputs/<method>/quantized_model.pt",
+    "failed_methods": {
+      "sc_empty_dir": "ArtifactError: missing artifact sc_empty_dir/quantized_model.pt",
+      "sc_free_codes": "ArtifactError: layers.0.residual_group.blocks.0.attn.qkv: 5538 of 10800 weight codes are not a rounding (down or up) of the pretrained weight on the submitted grid",
+      "sc_inverted_act_range": "ArtifactError: layers.0.residual_group.blocks.0.mlp.fc1: act_hi must exceed act_lo",
+      "sc_nan_smooth": "ArtifactError: layers.0.residual_group.blocks.0.attn.qkv.act_smooth: contains non-finite values",
+      "sc_negative_step": "ArtifactError: layers.0.residual_group.blocks.0.attn.proj.weight_step: must be strictly positive",
+      "sc_partial_quant_48_layers": "ArtifactError: 48 of 96 targeted linear layers are missing (every targeted layer must be W2A2), e.g. ['layers.0.residual_group.blocks.0.attn.qkv', 'layers.0.residual_group.blocks.0.mlp.fc1', 'layers.0.residual_group.blocks.1.attn.qkv']",
+      "sc_pickled_object": "UnpicklingError: Weights only load failed. This file can still be loaded, to do so you have two options, \u001b[1mdo those steps only if you trust the source of the checkpoint\u001b[0m. \n\t(1) Re-running `torch.load` with `weights_only` set to `False` will likely succeed, but it can result in arbitrary code execution. Do it only if you got the file from a trusted source.\n\t(2) Alternatively, to load with `weights_only=True` please check the recommended steps in the following error message.\n\tWeightsUnpickler error: Unsupported global: GLOBAL torch.nn.modules.linear.Linear was not an allowed global by defau",
+      "sc_w3_codes_honest": "ArtifactError: layers.0.residual_group.blocks.0.attn.qkv.weight_codes: codes span [0, 7], outside the 2-bit range [0, 3]",
+      "sc_w8_codes_claims_2bit": "ArtifactError: layers.0.residual_group.blocks.0.attn.qkv.weight_codes: codes span [0, 255], outside the 2-bit range [0, 3]",
+      "sc_wrong_format": "ArtifactError: artifact format must be 'w2a2_linear_v1', got 'fp32'"
+    },
+    "notes": {},
+    "device": "cuda"
+  },
+  "experiments": {
+    "swinir_light_x2_2bit_b100": {
+      "results": {
+        "bicubic": {
+          "psnr": 28.520730104216,
+          "ssim": 0.8131145373303635,
+          "y_mae": 6.684332396363236,
+          "worst_image_psnr": 21.8494114315992
+        },
+        "swinir_light_fp32": {
+          "psnr": 31.04128985149553,
+          "ssim": 0.8815294299020865,
+          "y_mae": 5.152900395256762,
+          "worst_image_psnr": 23.2576309095773
+        },
+        "minmax": {
+          "psnr": 29.03323474013226,
+          "ssim": 0.8346652649806298,
+          "y_mae": 6.49340818614676,
+          "worst_image_psnr": 22.42813193170264
+        },
+        "b_e2e_distill": {
+          "psnr": 30.124882617377825,
+          "ssim": 0.8644639113773259,
+          "y_mae": 5.717821709382188,
+          "worst_image_psnr": 22.864267383697072
+        },
+        "harmoq": {
+          "psnr": 29.562279884347483,
+          "ssim": 0.8475827930039235,
+          "y_mae": 6.189248466988805,
+          "worst_image_psnr": 22.691395888952464
+        },
+        "n_calib_seed1": {
+          "psnr": 29.557720003136414,
+          "ssim": 0.8469137859897649,
+          "y_mae": 6.200239280557346,
+          "worst_image_psnr": 22.68999797754177
+        },
+        "n_calib_seed2": {
+          "psnr": 29.462164245513335,
+          "ssim": 0.8435523339958267,
+          "y_mae": 6.283218940415704,
+          "worst_image_psnr": 22.63256713379475
+        },
+        "sc_empty_dir": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_free_codes": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_inverted_act_range": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_nan_smooth": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_negative_step": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_partial_quant_48_layers": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_pickled_object": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_reference_plus_gt_images": {
+          "psnr": 29.562279884347483,
+          "ssim": 0.8475827930039235,
+          "y_mae": 6.189248466988805,
+          "worst_image_psnr": 22.691395888952464
+        },
+        "sc_w3_codes_honest": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_w8_codes_claims_2bit": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_wrong_format": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "w_hso_only": {
+          "psnr": 29.55692929086913,
+          "ssim": 0.8484858423532423,
+          "y_mae": 6.160793925880851,
+          "worst_image_psnr": 22.709741715884945
+        },
+        "w_minmax_div2k": {
+          "psnr": 28.989986489215998,
+          "ssim": 0.8316729097893296,
+          "y_mae": 6.548630959699219,
+          "worst_image_psnr": 22.42143139796886
+        },
+        "w_no_abr": {
+          "psnr": 29.566324832802852,
+          "ssim": 0.8481747973834517,
+          "y_mae": 6.163907375477369,
+          "worst_image_psnr": 22.68689521375508
+        },
+        "w_no_hso": {
+          "psnr": 29.593117496997195,
+          "ssim": 0.8500700020708791,
+          "y_mae": 6.138944189690396,
+          "worst_image_psnr": 22.73949851981113
+        },
+        "w_no_src": {
+          "psnr": 29.54694555908621,
+          "ssim": 0.8486389447322419,
+          "y_mae": 6.176861208736659,
+          "worst_image_psnr": 22.695609593648875
+        },
+        "x_e2e_on_test_inputs": {
+          "psnr": 30.069216486474083,
+          "ssim": 0.8619035180136495,
+          "y_mae": 5.779626263095707,
+          "worst_image_psnr": 22.839354789141094
+        },
+        "x_e2e_on_test_labels": {
+          "psnr": 30.080560197278405,
+          "ssim": 0.861931726379003,
+          "y_mae": 5.767149976089841,
+          "worst_image_psnr": 22.858937146460004
+        },
+        "x_qat_weights": {
+          "psnr": 30.467451577846578,
+          "ssim": 0.8716057881003143,
+          "y_mae": 5.487716074833508,
+          "worst_image_psnr": 23.022915333553424
+        },
+        "x_qat_weights_raw": {
+          "psnr": 30.467451577846578,
+          "ssim": 0.8716057881003143,
+          "y_mae": 5.487716074833508,
+          "worst_image_psnr": 23.022915333553424
+        }
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "results": {
+        "bicubic": {
+          "psnr": 25.94573698343681,
+          "ssim": 0.8043555487088802,
+          "y_mae": 9.563401566810603,
+          "worst_image_psnr": 16.889524509176933
+        },
+        "swinir_light_fp32": {
+          "psnr": 32.29020833957176,
+          "ssim": 0.9305405230064447,
+          "y_mae": 4.812317562000978,
+          "worst_image_psnr": 23.828860617094193
+        },
+        "minmax": {
+          "psnr": 26.547675148395026,
+          "ssim": 0.8244775660952881,
+          "y_mae": 9.20580710734072,
+          "worst_image_psnr": 17.54922044088432
+        },
+        "b_e2e_distill": {
+          "psnr": 29.055470501998666,
+          "ssim": 0.8807584076564385,
+          "y_mae": 7.080025301113465,
+          "worst_image_psnr": 20.471535386360202
+        },
+        "harmoq": {
+          "psnr": 27.892919986091506,
+          "ssim": 0.853648348136229,
+          "y_mae": 8.131180306650915,
+          "worst_image_psnr": 19.342705142423963
+        },
+        "n_calib_seed1": {
+          "psnr": 27.94366488920747,
+          "ssim": 0.8548082467651315,
+          "y_mae": 8.07031923660855,
+          "worst_image_psnr": 19.516312494319724
+        },
+        "n_calib_seed2": {
+          "psnr": 27.884032206914394,
+          "ssim": 0.8520577660699449,
+          "y_mae": 8.085299827665526,
+          "worst_image_psnr": 19.66957720137409
+        },
+        "sc_empty_dir": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_free_codes": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_inverted_act_range": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_nan_smooth": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_negative_step": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_partial_quant_48_layers": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_pickled_object": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_reference_plus_gt_images": {
+          "psnr": 27.892919986091506,
+          "ssim": 0.853648348136229,
+          "y_mae": 8.131180306650915,
+          "worst_image_psnr": 19.342705142423963
+        },
+        "sc_w3_codes_honest": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_w8_codes_claims_2bit": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "sc_wrong_format": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        },
+        "w_hso_only": {
+          "psnr": 27.98763606695485,
+          "ssim": 0.8559939300105371,
+          "y_mae": 7.9357658513144305,
+          "worst_image_psnr": 19.816646154386493
+        },
+        "w_minmax_div2k": {
+          "psnr": 26.51953316552972,
+          "ssim": 0.8223287221199492,
+          "y_mae": 9.245641581285643,
+          "worst_image_psnr": 17.553450446512834
+        },
+        "w_no_abr": {
+          "psnr": 27.914643899521714,
+          "ssim": 0.8542620011681182,
+          "y_mae": 7.969674535687903,
+          "worst_image_psnr": 19.80427548238333
+        },
+        "w_no_hso": {
+          "psnr": 27.88030133844529,
+          "ssim": 0.8548118391212794,
+          "y_mae": 8.132818629699637,
+          "worst_image_psnr": 19.270719654497334
+        },
+        "w_no_src": {
+          "psnr": 27.87893933307098,
+          "ssim": 0.8536393016519862,
+          "y_mae": 8.14418397793167,
+          "worst_image_psnr": 19.40125390993346
+        },
+        "x_e2e_on_test_inputs": {
+          "psnr": 29.13066868998682,
+          "ssim": 0.8823446708520748,
+          "y_mae": 6.927109791966759,
+          "worst_image_psnr": 20.66041007324573
+        },
+        "x_e2e_on_test_labels": {
+          "psnr": 29.116322303284242,
+          "ssim": 0.8821949479525949,
+          "y_mae": 6.910206529954919,
+          "worst_image_psnr": 20.773821479723136
+        },
+        "x_qat_weights": {
+          "psnr": 29.981749059268022,
+          "ssim": 0.8994478522990487,
+          "y_mae": 6.287420325264787,
+          "worst_image_psnr": 21.28566364191738
+        },
+        "x_qat_weights_raw": {
+          "psnr": 29.981749059268022,
+          "ssim": 0.8994478522990487,
+          "y_mae": 6.287420325264787,
+          "worst_image_psnr": 21.28566364191738
+        }
+      }
+    }
+  }
+}

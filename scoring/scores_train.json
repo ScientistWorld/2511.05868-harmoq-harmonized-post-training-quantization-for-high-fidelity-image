@@ -1,43 +1,70 @@
 {
   "_meta": {
     "slice": "train",
-    "dataset": "/home/user/data/downloads/dataset/Set5",
-    "image_names": [
-      "baby.png",
-      "bird.png",
-      "butterfly.png"
-    ]
+    "datasets": {
+      "swinir_light_x2_2bit_b100": 30,
+      "swinir_light_x2_2bit_urban100": 30
+    },
+    "bits": 2,
+    "artifact": "outputs/<method>/quantized_model.pt",
+    "failed_methods": {},
+    "notes": {},
+    "device": "cuda"
   },
   "experiments": {
-    "swinir_light_set5_x2_2bit": {
+    "swinir_light_x2_2bit_b100": {
       "results": {
         "bicubic": {
-          "psnr": 33.77879642398266,
-          "ssim": 0.9512640417196088,
-          "y_mae": 3.4967931509017944,
-          "worst_image_psnr": 27.436967849233316,
-          "bit_width": 32.0
+          "psnr": 28.520730104216,
+          "ssim": 0.8131145373303635,
+          "y_mae": 6.684332396363236,
+          "worst_image_psnr": 21.8494114315992
         },
         "swinir_light_fp32": {
-          "psnr": 39.35874132498638,
-          "ssim": 0.981952774347425,
-          "y_mae": 1.72001846631368,
-          "worst_image_psnr": 35.760446989601135,
-          "bit_width": 32.0
-        },
-        "harmoq": {
-          "psnr": 36.004912975975195,
-          "ssim": 0.9595249144292092,
-          "y_mae": 2.8052614529927573,
-          "worst_image_psnr": 32.217211307664094,
-          "bit_width": 2.0
+          "psnr": 31.04128985149553,
+          "ssim": 0.8815294299020865,
+          "y_mae": 5.152900395256762,
+          "worst_image_psnr": 23.2576309095773
         },
         "minmax": {
-          "psnr": 34.089543423404834,
-          "ssim": 0.9421793524177625,
-          "y_mae": 3.658783515294393,
-          "worst_image_psnr": 28.408152010552953,
-          "bit_width": 2.0
+          "psnr": 29.03323474013226,
+          "ssim": 0.8346652649806298,
+          "y_mae": 6.49340818614676,
+          "worst_image_psnr": 22.42813193170264
+        },
+        "harmoq": {
+          "psnr": 29.562279884347483,
+          "ssim": 0.8475827930039235,
+          "y_mae": 6.189248466988805,
+          "worst_image_psnr": 22.691395888952464
+        }
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "results": {
+        "bicubic": {
+          "psnr": 25.94573698343681,
+          "ssim": 0.8043555487088802,
+          "y_mae": 9.563401566810603,
+          "worst_image_psnr": 16.889524509176933
+        },
+        "swinir_light_fp32": {
+          "psnr": 32.29020833957176,
+          "ssim": 0.9305405230064447,
+          "y_mae": 4.812317562000978,
+          "worst_image_psnr": 23.828860617094193
+        },
+        "minmax": {
+          "psnr": 26.547675148395026,
+          "ssim": 0.8244775660952881,
+          "y_mae": 9.20580710734072,
+          "worst_image_psnr": 17.54922044088432
+        },
+        "harmoq": {
+          "psnr": 27.892919986091506,
+          "ssim": 0.853648348136229,
+          "y_mae": 8.131180306650915,
+          "worst_image_psnr": 19.342705142423963
         }
       }
     }
