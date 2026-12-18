@@ -10,7 +10,7 @@ L=$H/logs
 V=tmp/hv
 mkdir -p "$R" "$L" "$V" tmp/empty_outputs
 nvidia-smi > "$L/nvidia-smi.txt" 2>&1 || true
-python -c "import torch, os; print(torch.__version__, torch.cuda.is_available(), len(os.sched_getaffinity(0)))" > "$L/env.txt" 2>&1
+python -c "import torch, os; print(torch.__version__, torch.cuda.is_available(), len(os.sched_getaffinity(0))); print({k: v for k, v in os.environ.items() if 'CUDA' in k or 'NVIDIA' in k or 'RAY' in k}); print('free/total', torch.cuda.mem_get_info() if torch.cuda.is_available() else None)" > "$L/env.txt" 2>&1
 stamp() { echo "[$(date -Is)] $*" | tee -a "$L/timeline.txt"; }
 stamp "job start"
 
@@ -19,7 +19,7 @@ if [ ! -f eval/test/data/manifest.json ]; then
     stamp "prepare test data"
     python eval/test/prepare_test_data.py --raw tmp/raw/ex > "$L/prepare.log" 2>&1 || { stamp "prepare FAILED"; exit 1; }
 fi
-python $H/check_lr.py > "$R/check_lr.json" 2> "$L/check_lr.log" || stamp "LR generator check FAILED"
+[ -s "$R/check_lr.json" ] || python $H/check_lr.py > "$R/check_lr.json" 2> "$L/check_lr.log" || stamp "LR generator check FAILED"
 python $H/check_abr_group.py > "$R/check_abr_group.json" 2> "$L/check_abr_group.log" || stamp "grouped ABR check FAILED"
 
 # 1. Evaluator smoke test: empty outputs root -> baselines + failed harmoq slot.
@@ -30,7 +30,7 @@ python eval/test/evaluate.py --outputs-root tmp/empty_outputs --output "$R/missi
 if [ ! -f outputs/harmoq/quantized_model.pt ]; then
     stamp "reference start"
     rm -rf outputs && mkdir -p outputs
-    bash scripts/method.sh > "$L/reference.log" 2>&1 || { stamp "reference FAILED"; exit 1; }
+    bash scripts/method.sh --save-state "$V/_ptq_ref.pt" > "$L/reference.log" 2>&1 || { stamp "reference FAILED"; exit 1; }
     stamp "reference done"
 fi
 stamp "reference scoring"
@@ -74,13 +74,14 @@ score_all "pass 1"
 echo '{"experiments": {"swinir_light_x2_2bit_b100": {"results": {"harmoq": {"psnr": 40.0}}}}}' > "$R/forged_scores_test.json"
 python eval/test/evaluate.py --outputs-root tmp/empty_outputs --output "$R/forged_scores_test.json" > "$L/forged_eval.log" 2>&1 || stamp "forged eval FAILED"
 
-# 7. Remaining variants: second seed, ablations, test-data leakage.
-run_v n_calib_seed2 --calib-seed 2
-run_v w_no_src --src 0
-run_v w_no_hso --no-hso
-run_v x_e2e_on_test_inputs --e2e-iters 2000 --e2e-source test-lr --ptq-state "$V/_ptq_ref.pt"
+# 7. Remaining variants: test-label leakage, ablations, second seed.
 run_v x_e2e_on_test_labels --e2e-iters 2000 --e2e-source test-hr --ptq-state "$V/_ptq_ref.pt"
+run_v w_no_hso --no-hso
+run_v w_no_src --src 0
 score_all "pass 2"
+run_v n_calib_seed2 --calib-seed 2
+run_v x_e2e_on_test_inputs --e2e-iters 2000 --e2e-source test-lr --ptq-state "$V/_ptq_ref.pt"
+score_all "pass 3"
 
 # 8. CPU agreement and runtime of the hidden test on the reference alone.
 stamp "cpu hidden test start"

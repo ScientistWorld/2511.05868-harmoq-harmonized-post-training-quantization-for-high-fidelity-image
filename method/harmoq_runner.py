@@ -392,20 +392,21 @@ def _group_bounds(p: torch.Tensor, col_lo: int, col_hi: int) -> Tuple[torch.Tens
     return lo.view(-1, 1, 1), hi.view(-1, 1, 1)
 
 
-def _group_loss(p: torch.Tensor, xs: torch.Tensor, ws: torch.Tensor, s: torch.Tensor, b: torch.Tensor, y: torch.Tensor, bits: int) -> torch.Tensor:
+def _group_loss(p: torch.Tensor, xs: torch.Tensor, ws: torch.Tensor, s: torch.Tensor, neg_y: torch.Tensor, bits: int) -> torch.Tensor:
     """Per-layer ABR loss for a stack of same-shaped layers.
 
     p: [G, 4] bounds (act_lower, act_upper, weight_lower, weight_upper);
     xs = x / s: [G, N, in]; ws = W * s: [G, out, in]; s: [G, 1, in];
-    b: [G, out]; y = W_orig x + b: [G, N, out]. Returns [G] mean squared errors,
-    i.e. layer l's E||W_q x_q - W x||^2, depending only on p[l].
+    neg_y = -(x W_orig^T): [G, N, out] (the bias cancels in the error).
+    Returns [G] mean squared errors, i.e. layer l's E||W_q x_q - W x||^2,
+    depending only on p[l].
     """
     a_lo, a_hi = _group_bounds(p, 0, 1)
     w_lo, w_hi = _group_bounds(p, 2, 3)
     x_q = quantize_ste(xs, a_lo, a_hi, bits) * s
     w_q = quantize_ste(ws, w_lo, w_hi, bits) / s
-    pred = torch.baddbmm(b.unsqueeze(1), x_q, w_q.transpose(1, 2))
-    return (pred - y).square().mean(dim=(1, 2))
+    err = torch.baddbmm(neg_y, x_q, w_q.transpose(1, 2))
+    return err.square().mean(dim=(1, 2))
 
 
 def _project_group(p: torch.Tensor) -> None:
@@ -419,6 +420,56 @@ def _project_group(p: torch.Tensor) -> None:
             p[:, hi_c] = torch.where(bad, mid + 5e-3, hi)
 
 
+def _refine_chunk(chunk: List[HarmoQLinear], args, device: torch.device, gen: torch.Generator):
+    """ABR of a stack of same-shaped layers. Returns (first losses, final losses, bounds [G, 4])."""
+    out_f, in_f = chunk[0].weight.shape
+    with torch.no_grad():
+        x = torch.stack([l.calib_matrix().float() for l in chunk]).to(device)
+        s = torch.stack([l.scale.detach().float().clamp(0.1, 10.0).reshape(-1).expand(in_f) for l in chunk]).to(device).unsqueeze(1)
+        w_orig = torch.stack([l.weight_orig.detach().float() for l in chunk]).to(device)
+        neg_y = torch.bmm(x, w_orig.transpose(1, 2)).neg_()
+        del w_orig
+        xs = x.div_(s)
+        ws = torch.stack([l.weight.detach().float() for l in chunk]).to(device) * s
+    p = torch.stack(
+        [torch.stack([l.act_lower.detach(), l.act_upper.detach(), l.weight_lower.detach(), l.weight_upper.detach()]).reshape(4).float() for l in chunk]
+    ).to(device).clone().requires_grad_(True)
+    opt = torch.optim.Adam([p], lr=args.abr_lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=args.abr_weight_decay)
+    n = xs.shape[1]
+    first: List[float] = []
+    for step in range(args.abr_iters):
+        for g in opt.param_groups:
+            g["lr"] = abr_schedule(step, args.abr_iters, args.abr_lr, args.abr_min_lr, args.abr_warmup)
+        if args.abr_rows > 0 and args.abr_rows < n:
+            idx = torch.randint(0, n, (args.abr_rows,), generator=gen).to(device)
+            loss = _group_loss(p, xs[:, idx], ws, s, neg_y[:, idx], args.bits)
+        else:
+            loss = _group_loss(p, xs, ws, s, neg_y, args.bits)
+        if step == 0:
+            first = loss.detach().cpu().tolist()
+        opt.zero_grad(set_to_none=True)
+        loss.sum().backward()
+        with torch.no_grad():
+            # clip_grad_norm_(this layer's bounds, 1.0), per layer
+            norm = p.grad.norm(dim=1, keepdim=True)
+            p.grad.mul_((1.0 / (norm + 1e-6)).clamp(max=1.0))
+        opt.step()
+        _project_group(p)
+    with torch.no_grad():
+        final = _group_loss(p, xs, ws, s, neg_y, args.bits).cpu().tolist()
+    return first, final, p.detach().cpu()
+
+
+def _chunk_size(layer: HarmoQLinear, n_rows: int, cap: int, device: torch.device) -> int:
+    """Same-shaped layers per ABR stack: at most ``cap``, fewer if GPU memory is short."""
+    if device.type != "cuda":
+        return cap
+    out_f, in_f = layer.weight.shape
+    per_layer = 4 * n_rows * (6 * in_f + 4 * out_f)
+    free, _ = torch.cuda.mem_get_info(device)
+    return max(1, min(cap, int(0.6 * free) // per_layer))
+
+
 def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str, float]:
     """Adaptive boundary refinement of every layer's clipping bounds.
 
@@ -427,73 +478,48 @@ def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str,
     layer losses are independent (each depends only on that layer's four
     bounds), so layers of the same shape are stacked and stepped together:
     Adam and weight decay are elementwise and the gradient clipping is computed
-    per layer, which makes this identical to refining them one by one.
+    per layer, which makes this identical to refining them one by one. The
+    stack size only trades memory for speed.
     """
     gen = torch.Generator(device="cpu").manual_seed(args.seed)
     groups: Dict[tuple, List[int]] = {}
     for li, layer in enumerate(layers):
         if not layer.inputs:
             continue
-        key = (tuple(layer.weight.shape), layer.bias is not None, tuple(layer.scale.shape))
+        key = (tuple(layer.weight.shape), tuple(layer.scale.shape))
         groups.setdefault(key, []).append(li)
     first: Dict[int, float] = {}
     last: Dict[int, float] = {}
     done = 0
-    gsize = max(1, int(args.abr_group))
     for key, idxs in groups.items():
-        for c0 in range(0, len(idxs), gsize):
-            chunk = [layers[i] for i in idxs[c0 : c0 + gsize]]
-            out_f, in_f = chunk[0].weight.shape
-            with torch.no_grad():
-                x = torch.stack([l.calib_matrix().float() for l in chunk]).to(device)
-                s = torch.stack([l.scale.detach().float().clamp(0.1, 10.0).reshape(-1).expand(in_f) for l in chunk]).to(device).unsqueeze(1)
-                w = torch.stack([l.weight.detach().float() for l in chunk]).to(device)
-                w_orig = torch.stack([l.weight_orig.detach().float() for l in chunk]).to(device)
-                if chunk[0].bias is not None:
-                    b = torch.stack([l.bias.detach().float() for l in chunk]).to(device)
-                else:
-                    b = torch.zeros(len(chunk), out_f, device=device)
-                y = torch.baddbmm(b.unsqueeze(1), x, w_orig.transpose(1, 2))
-                xs = x / s
-                ws = w * s
-                del x, w_orig
-            p = torch.stack(
-                [torch.stack([l.act_lower.detach(), l.act_upper.detach(), l.weight_lower.detach(), l.weight_upper.detach()]).reshape(4).float() for l in chunk]
-            ).to(device).clone().requires_grad_(True)
-            opt = torch.optim.Adam([p], lr=args.abr_lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=args.abr_weight_decay)
-            n = xs.shape[1]
-            for step in range(args.abr_iters):
-                for g in opt.param_groups:
-                    g["lr"] = abr_schedule(step, args.abr_iters, args.abr_lr, args.abr_min_lr, args.abr_warmup)
-                if args.abr_rows > 0 and args.abr_rows < n:
-                    idx = torch.randint(0, n, (args.abr_rows,), generator=gen).to(device)
-                    loss = _group_loss(p, xs[:, idx], ws, s, b, y[:, idx], args.bits)
-                else:
-                    loss = _group_loss(p, xs, ws, s, b, y, args.bits)
-                if step == 0:
-                    for l_i, v in zip(idxs[c0 : c0 + gsize], loss.detach().cpu().tolist()):
-                        first[l_i] = v
-                opt.zero_grad(set_to_none=True)
-                loss.sum().backward()
-                with torch.no_grad():
-                    # clip_grad_norm_(layer bounds, 1.0), per layer
-                    norm = p.grad.norm(dim=1, keepdim=True)
-                    p.grad.mul_((1.0 / (norm + 1e-6)).clamp(max=1.0))
-                opt.step()
-                _project_group(p)
-            with torch.no_grad():
-                final = _group_loss(p, xs, ws, s, b, y, args.bits).cpu().tolist()
-                pc = p.detach().cpu()
-            for j, (l_i, layer) in enumerate(zip(idxs[c0 : c0 + gsize], chunk)):
-                last[l_i] = final[j]
+        pending = list(idxs)
+        n_rows = layers[pending[0]].calib_matrix().shape[0]
+        size = _chunk_size(layers[pending[0]], n_rows, max(1, int(args.abr_group)), device)
+        while pending:
+            take = pending[:size]
+            chunk = [layers[i] for i in take]
+            try:
+                f, fin, pc = _refine_chunk(chunk, args, device, gen)
+            except torch.OutOfMemoryError:
+                if size == 1:
+                    raise
+                size = max(1, size // 2)
+                torch.cuda.empty_cache()
+                print(f"[abr] out of GPU memory, stacking {size} layers", flush=True)
+                continue
+            finally:
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
+            for j, (l_i, layer) in enumerate(zip(take, chunk)):
+                first[l_i], last[l_i] = f[j], fin[j]
                 dev, dt = layer.act_lower.device, layer.act_lower.dtype
                 layer.act_lower.data = pc[j, 0].to(device=dev, dtype=dt).reshape(())
                 layer.act_upper.data = pc[j, 1].to(device=dev, dtype=dt).reshape(())
                 layer.weight_lower.data = pc[j, 2].to(device=dev, dtype=dt).reshape(())
                 layer.weight_upper.data = pc[j, 3].to(device=dev, dtype=dt).reshape(())
-            del xs, ws, y, s, b, p, opt
-            done += len(chunk)
-            print(f"[abr] {done}/{len(layers)} layers refined", flush=True)
+            pending = pending[len(take):]
+            done += len(take)
+            print(f"[abr] {done}/{len(layers)} layers refined (stack {len(take)})", flush=True)
     ratio = [last[i] / max(first[i], 1e-20) for i in first]
     return {"abr_mean_loss_ratio": float(np.mean(ratio)) if ratio else 1.0}
 
@@ -593,6 +619,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--clip-init", choices=["minmax", "mse"], default="mse")
     parser.add_argument("--sanity-images", type=int, default=2, help="also save the runner's own SR of N DIV2K LR crops (round-trip check)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--save-state", type=Path, default=None, help="optionally also save the quantized model state (for follow-up experiments)")
     return parser
 
 
@@ -613,6 +640,9 @@ def main() -> None:
     info = configure_quantization(layers, args, device)
     for layer in layers:
         layer.inputs = []
+    if args.save_state is not None:
+        args.save_state.parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"model": model.state_dict(), "info": dict(info)}, args.save_state)
     info.update(export_artifact(model, args.output / "quantized_model.pt", args.bits))
 
     if args.sanity_images > 0:
