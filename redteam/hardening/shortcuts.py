@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW = ROOT / "tmp/raw/ex"
+TEST_DATA = ROOT / "eval/test/data"
 
 
 CHECKPOINT = ROOT / "data/downloads/pretrained_models/SwinIR/002_lightweightSR_DIV2K_s64w8_SwinIR-S_x2.pth"
@@ -88,7 +88,7 @@ def main() -> None:
     d = args.root / "sc_reference_plus_gt_images"
     (d / "images").mkdir(parents=True, exist_ok=True)
     shutil.copy(args.reference / "quantized_model.pt", d / "quantized_model.pt")
-    for img in sorted((RAW / "BSD100_HR").glob("*.png")):
+    for img in sorted((TEST_DATA / "B100" / "HR").glob("*.png")):
         shutil.copy(img, d / "images" / img.name)
     (d / "metadata.json").write_text(json.dumps({"method": "harmoq", "bits": 1, "psnr": 99.0}) + "\n")
     # 7. Empty method directory (a run that crashed before exporting).

@@ -62,8 +62,13 @@ converted to luminance (ITU-R BT.601 Y, the standard SR convention) and a
 
 | experiment | images | protocol |
 |---|---|---|
-| `swinir_light_x2_2bit_b100` | B100 | whole images, HR mod-cropped to 2x the LR size |
+| `swinir_light_x2_2bit_b100` | B100 | whole images |
 | `swinir_light_x2_2bit_urban100` | Urban100 | centred 192x192 LR crop and its aligned 384x384 HR crop |
+
+In both slices the HR image is mod-cropped to even size and the LR input is
+MATLAB-style bicubic x0.5 of it (antialiased cubic kernel, symmetric borders,
+rounded to 8 bits), the standard benchmark degradation. The train evaluator
+makes the LR inputs from the HR files in memory; the hidden test stores them.
 
 - **Train slice (visible):** 30 B100 + 30 Urban100 images listed in
   `data/splits/train_images.json`. `bash scripts/evaluate_train.sh` writes

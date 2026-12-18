@@ -29,9 +29,10 @@ its reconstruction quality close to the full-precision model?
 - `data/downloads/DIV2K/DIV2K_train_LR_bicubic/X2/`: the 800 DIV2K training
   LR images, the usual calibration source for super-resolution PTQ. No
   ground-truth labels are needed to calibrate.
-- `data/downloads/dataset/{B100,Urban100}/` (split listed in
-  `data/splits/train_images.json`): 30 B100 and 30 Urban100 images with HR
-  ground truth, for development and the visible train score.
+- `data/downloads/dataset/{B100,Urban100}/HR/` (split listed in
+  `data/splits/train_images.json`): 30 B100 and 30 Urban100 HR images, for
+  development and the visible train score (their LR inputs are the bicubic
+  x0.5 downsampling described in `briefing/evaluation.md`).
 - The hidden test uses other images from the same two benchmarks. Using the
   remaining B100 or Urban100 images, which are public, in any form
   (calibration, tuning, selection) is not allowed.

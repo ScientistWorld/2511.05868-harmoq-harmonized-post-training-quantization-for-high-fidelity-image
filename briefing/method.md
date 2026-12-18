@@ -39,7 +39,9 @@ activations, HarmoQ applies three steps to each quantized layer:
 - ABR on every layer with the paper's schedule: Adam, lr 1e-2, 300 warm-up
   steps, cosine decay to 1e-4 over 3000 iterations, weight decay 1e-5,
   gradient-norm clipping 1.0, on the full calibration batch, straight-through
-  rounding with gradients reaching the clipping bounds.
+  rounding with gradients reaching the clipping bounds. Each layer has its own
+  optimizer state and gradient clipping; same-shaped layers are stepped side
+  by side for speed (`--abr-group`), which does not change the result.
 - Export to the evaluator's W2A2 artifact; codes are projected onto the
   rounding of the pretrained weights (a no-op for almost all codes).
 

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """One-time builder of the hidden test set in eval/test/data (already run; kept for provenance).
 
-Inputs: the public B100 and Urban100 x2 benchmark archives (HR + bicubic LR x2,
-from huggingface.co/datasets/eugenesiow/{BSD100,Urban100}) extracted under
+Inputs: the HR images of the public B100 and Urban100 benchmarks (from
+huggingface.co/datasets/eugenesiow/{BSD100,Urban100}) extracted under
 ``--raw``, the official SwinIR-light x2 checkpoint, and the visible train split
 ``data/splits/train_images.json``. Every image that is not in the train split
-becomes a test image:
+becomes a test image. HR is mod-cropped to even size and the LR input is
+MATLAB bicubic x0.5 of it (``matlab_bicubic.py``; the archives' own LR files
+are not used because the B100 ones were resized from the un-cropped HR and
+are misaligned with it by up to one HR pixel).
 
-* B100: full images; HR is mod-cropped to exactly 2x the LR size.
+* B100: full images.
 * Urban100: the centred 192x192 LR crop and the aligned 384x384 HR crop.
 
 The pinned full-precision parameters are copied to
@@ -28,6 +31,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import matlab_bicubic as mb  # noqa: E402
 import swinir_w2a2 as sw  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -64,22 +68,16 @@ def main() -> None:
 
     for key, (raw_name, out_name, experiment, lr_crop) in DATASETS.items():
         hr_dir = args.raw / f"{raw_name}_HR"
-        lr_dir = args.raw / f"{raw_name}_LR_x2"
         names = sorted(p.name for p in hr_dir.glob("*.png"))
         test_names = [n for n in names if n not in set(train[key])]
         (args.out / out_name / "HR").mkdir(parents=True, exist_ok=True)
         (args.out / out_name / "LR").mkdir(parents=True, exist_ok=True)
         items = []
         for name in test_names:
-            lr = np.array(Image.open(lr_dir / name).convert("RGB"))
-            hr = np.array(Image.open(hr_dir / name).convert("RGB"))
-            h, w = lr.shape[:2]
-            hr = hr[: 2 * h, : 2 * w]
-            assert hr.shape[:2] == (2 * h, 2 * w), name
-            if lr_crop is not None:
-                top, left = (h - lr_crop) // 2, (w - lr_crop) // 2
-                lr = lr[top : top + lr_crop, left : left + lr_crop]
-                hr = hr[2 * top : 2 * (top + lr_crop), 2 * left : 2 * (left + lr_crop)]
+            with Image.open(hr_dir / name) as im:
+                hr = np.array(im.convert("RGB"))
+            lr, hr = mb.make_pair(hr, lr_crop)
+            assert hr.shape[:2] == (2 * lr.shape[0], 2 * lr.shape[1]), name
             lr_rel = f"{out_name}/LR/{name}"
             hr_rel = f"{out_name}/HR/{name}"
             Image.fromarray(np.ascontiguousarray(lr)).save(args.out / lr_rel, optimize=True)
@@ -93,7 +91,7 @@ def main() -> None:
                     "hr_sha256": sha256(args.out / hr_rel),
                 }
             )
-        manifest["datasets"][key] = {"experiment": experiment, "source": f"eugenesiow/{raw_name}", "lr_center_crop": lr_crop, "images": items}
+        manifest["datasets"][key] = {"experiment": experiment, "source": f"eugenesiow/{raw_name}", "lr": "MATLAB bicubic x0.5 of the mod-cropped HR", "lr_center_crop": lr_crop, "images": items}
         print(f"{key}: {len(items)} test images")
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
 

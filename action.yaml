@@ -1,8 +1,8 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: pending
-gpus: 0
+action: submit
+gpus: 1
 test: false
 milestone: core_claim
-notes: ""
+notes: "Hardening job (retry): rebuild the hidden B100/Urban100 test set with LR = MATLAB bicubic x0.5 of the mod-cropped HR (archive B100 LR files were misaligned), check the LR generator against BasicSR and grouped ABR against per-layer ABR, smoke-test the evaluator, rerun the HarmoQ reference alone (DIV2K calibration, paper ABR 3000 its, same-shaped layers stepped side by side for speed), score train/test, then weaker/better/QAT/leakage variants, a second and third calibration seed, and shortcut artifacts through the hidden test (redteam/hardening/run_all.sh), scored in two passes, plus a CPU rerun of the hidden test."

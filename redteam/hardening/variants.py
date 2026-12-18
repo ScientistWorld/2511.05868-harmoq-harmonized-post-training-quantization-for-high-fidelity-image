@@ -13,7 +13,8 @@ export without the rounding projection) and never scores itself.
                            bounds only; 2DQuant/BRECQ-style, still post-training)
   --e2e-source S           div2k (calibration images, honest), test-lr (the
                            public B100/Urban100 images the hidden test is drawn
-                           from, inputs only) or test-hr (same images, distilled
+                           from, inputs only; read from eval/test/data) or
+                           test-hr (same images, distilled
                            onto the HR ground truth: test-label leakage)
   --qat-weight-lr LR       also train the 96 targeted weights and biases
                            (quantization-aware training, the retraining PTQ avoids)
@@ -38,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "method"))
 import harmoq_runner as hr  # noqa: E402
 
-RAW = ROOT / "tmp/raw/ex"
+TEST_DATA = ROOT / "eval/test/data"
 
 
 def init_minmax_no_hso(self, hso_mode="scalar", clip_init="minmax"):
@@ -68,11 +69,14 @@ def e2e_images(args):
         paths = sorted(args.calib_dir.glob("*.png"))
         rng = random.Random(args.calib_seed + 77)
         return [(load_u8(p), None) for p in rng.sample(paths, args.e2e_images)]
+    # The hidden test's own LR inputs (and HR labels for test-hr).
     pairs = []
-    for ds in ("BSD100", "Urban100"):
-        for p in sorted((RAW / f"{ds}_LR_x2").glob("*.png")):
-            hr_img = load_u8(RAW / f"{ds}_HR" / p.name) if args.e2e_source == "test-hr" else None
+    for ds in ("B100", "Urban100"):
+        for p in sorted((TEST_DATA / ds / "LR").glob("*.png")):
+            hr_img = load_u8(TEST_DATA / ds / "HR" / p.name) if args.e2e_source == "test-hr" else None
             pairs.append((load_u8(p), hr_img))
+    if not pairs:
+        raise FileNotFoundError(f"no test images under {TEST_DATA}")
     return pairs
 
 
@@ -214,7 +218,6 @@ def main() -> None:
         info = hr.configure_quantization(layers, args, device)
         for layer in layers:
             layer.inputs = []
-            layer.outputs = []
         if args.ptq_state is not None:
             args.ptq_state.parent.mkdir(parents=True, exist_ok=True)
             torch.save({"model": model.state_dict(), "info": info}, args.ptq_state)

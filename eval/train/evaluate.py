@@ -3,16 +3,17 @@
 
 Same interface and measurement as the hidden test, on the visible train split
 (``data/splits/train_images.json``: 30 B100 and 30 Urban100 images under
-``data/downloads/dataset``). It scores every method directory under
+``data/downloads/dataset/*/HR``). It scores every method directory under
 ``outputs/`` plus the required ``harmoq`` slot. The submission is the artifact
 ``outputs/<method>/quantized_model.pt`` (format in ``swinir_w2a2.py``); the
 evaluator runs super-resolution itself and computes every metric. A missing
 or invalid artifact gets the worst value of every metric. Bicubic, the
 full-precision model and a MinMax W2A2 baseline are computed here.
 
-B100 images are scored whole (HR mod-cropped to 2x the LR size); Urban100
-images are scored on the centred 192x192 LR crop and its aligned 384x384 HR
-crop.
+LR inputs are made here from the HR images: HR is mod-cropped to even size
+and LR = MATLAB bicubic x0.5 (``matlab_bicubic.py``). B100 images are scored
+whole; Urban100 images are scored on the centred 192x192 LR crop and its
+aligned 384x384 HR crop.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from skimage.metrics import structural_similarity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import matlab_bicubic as mb  # noqa: E402
 import swinir_w2a2 as sw  # noqa: E402
 
 ROOT = HERE.parents[1]
@@ -98,16 +100,10 @@ def load_slices(dataset_root: Path, split_path: Path):
     for key, (folder, experiment, lr_crop) in DATASETS.items():
         items = []
         for name in split[key]:
-            lr = read_rgb(dataset_root / folder / "LR_bicubic" / "X2" / name)
-            hr = read_rgb(dataset_root / folder / "HR" / name)
-            h, w = lr.shape[:2]
-            hr = hr[: 2 * h, : 2 * w]
-            if hr.shape[:2] != (2 * h, 2 * w):
+            # LR = MATLAB bicubic x0.5 of the mod-cropped HR (same rule as the hidden test).
+            lr, hr = mb.make_pair(read_rgb(dataset_root / folder / "HR" / name), lr_crop)
+            if hr.shape[:2] != (2 * lr.shape[0], 2 * lr.shape[1]):
                 raise RuntimeError(f"misaligned train pair {folder}/{name}")
-            if lr_crop is not None:
-                top, left = (h - lr_crop) // 2, (w - lr_crop) // 2
-                lr = lr[top : top + lr_crop, left : left + lr_crop]
-                hr = hr[2 * top : 2 * (top + lr_crop), 2 * left : 2 * (left + lr_crop)]
             lr_t = torch.from_numpy(np.ascontiguousarray(lr)).permute(2, 0, 1).unsqueeze(0).float() / 255.0
             items.append((name, lr_t, np.ascontiguousarray(lr), crop(rgb_to_y(hr))))
         slices[experiment] = items

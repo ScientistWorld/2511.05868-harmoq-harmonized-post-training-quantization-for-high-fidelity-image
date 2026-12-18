@@ -130,16 +130,13 @@ class HarmoQLinear(nn.Module):
         self.quant_enabled = False
         self.collect_enabled = False
         self.inputs: List[torch.Tensor] = []
-        self.outputs: List[torch.Tensor] = []
         self.src_update_norm = 0.0
         self.clip_init = "minmax"
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.collect_enabled:
-            y = F.linear(x, self.weight, self.bias)
             self.inputs.append(x.detach().cpu())
-            self.outputs.append(y.detach().cpu())
-            return y
+            return F.linear(x, self.weight, self.bias)
         if not self.quant_enabled:
             return F.linear(x, self.weight, self.bias)
         s = self.scale.to(device=x.device, dtype=x.dtype).clamp(0.1, 10.0)
@@ -390,45 +387,114 @@ def abr_schedule(step: int, iters: int, lr: float, min_lr: float, warmup: int) -
     return min_lr + 0.5 * (lr - min_lr) * (1.0 + math.cos(math.pi * progress))
 
 
+def _group_bounds(p: torch.Tensor, col_lo: int, col_hi: int) -> Tuple[torch.Tensor, torch.Tensor]:
+    lo, hi = ordered_bounds(p[:, col_lo], p[:, col_hi])
+    return lo.view(-1, 1, 1), hi.view(-1, 1, 1)
+
+
+def _group_loss(p: torch.Tensor, xs: torch.Tensor, ws: torch.Tensor, s: torch.Tensor, b: torch.Tensor, y: torch.Tensor, bits: int) -> torch.Tensor:
+    """Per-layer ABR loss for a stack of same-shaped layers.
+
+    p: [G, 4] bounds (act_lower, act_upper, weight_lower, weight_upper);
+    xs = x / s: [G, N, in]; ws = W * s: [G, out, in]; s: [G, 1, in];
+    b: [G, out]; y = W_orig x + b: [G, N, out]. Returns [G] mean squared errors,
+    i.e. layer l's E||W_q x_q - W x||^2, depending only on p[l].
+    """
+    a_lo, a_hi = _group_bounds(p, 0, 1)
+    w_lo, w_hi = _group_bounds(p, 2, 3)
+    x_q = quantize_ste(xs, a_lo, a_hi, bits) * s
+    w_q = quantize_ste(ws, w_lo, w_hi, bits) / s
+    pred = torch.baddbmm(b.unsqueeze(1), x_q, w_q.transpose(1, 2))
+    return (pred - y).square().mean(dim=(1, 2))
+
+
+def _project_group(p: torch.Tensor) -> None:
+    """Proj_Omega on a [G, 4] bound stack: keep alpha < beta for both quantizers."""
+    with torch.no_grad():
+        for lo_c, hi_c in ((0, 1), (2, 3)):
+            lo, hi = p[:, lo_c], p[:, hi_c]
+            bad = hi <= lo + 1e-5
+            mid = (hi + lo) / 2
+            p[:, lo_c] = torch.where(bad, mid - 5e-3, lo)
+            p[:, hi_c] = torch.where(bad, mid + 5e-3, hi)
+
+
 def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str, float]:
-    """Adaptive boundary refinement, layer by layer (the loss of each layer only
-    depends on its own bounds, so this equals the joint optimisation)."""
+    """Adaptive boundary refinement of every layer's clipping bounds.
+
+    Each layer minimises its own total quantization error with its own Adam
+    state, gradient-norm clipping and projection (the paper's schedule). The
+    layer losses are independent (each depends only on that layer's four
+    bounds), so layers of the same shape are stacked and stepped together:
+    Adam and weight decay are elementwise and the gradient clipping is computed
+    per layer, which makes this identical to refining them one by one.
+    """
     gen = torch.Generator(device="cpu").manual_seed(args.seed)
-    first, last = [], []
+    groups: Dict[tuple, List[int]] = {}
     for li, layer in enumerate(layers):
-        x_all = layer.calib_matrix().to(device)
-        y_all = torch.cat([t.reshape(-1, t.shape[-1]) for t in layer.outputs], dim=0).to(device)
-        params = [layer.act_lower, layer.act_upper, layer.weight_lower, layer.weight_upper]
-        layer.weight.requires_grad_(False)
-        if layer.bias is not None:
-            layer.bias.requires_grad_(False)
-        opt = torch.optim.Adam(params, lr=args.abr_lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=args.abr_weight_decay)
-        n = x_all.shape[0]
-        for step in range(args.abr_iters):
-            for g in opt.param_groups:
-                g["lr"] = abr_schedule(step, args.abr_iters, args.abr_lr, args.abr_min_lr, args.abr_warmup)
-            if args.abr_rows > 0 and args.abr_rows < n:
-                idx = torch.randint(0, n, (args.abr_rows,), generator=gen).to(device)
-                x, y = x_all[idx], y_all[idx]
-            else:
-                x, y = x_all, y_all
-            loss = layer.abr_loss(x, y)
-            if step == 0:
-                first.append(float(loss))
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(params, 1.0)
-            opt.step()
-            layer.project_bounds()
-        with torch.no_grad():
-            last.append(float(layer.abr_loss(x_all, y_all)))
-        layer.weight.requires_grad_(True)
-        if layer.bias is not None:
-            layer.bias.requires_grad_(True)
-        del x_all, y_all
-        if (li + 1) % 12 == 0:
-            print(f"[abr] {li + 1}/{len(layers)} layers refined", flush=True)
-    ratio = [b / max(a, 1e-20) for a, b in zip(first, last)] if first else []
+        if not layer.inputs:
+            continue
+        key = (tuple(layer.weight.shape), layer.bias is not None, tuple(layer.scale.shape))
+        groups.setdefault(key, []).append(li)
+    first: Dict[int, float] = {}
+    last: Dict[int, float] = {}
+    done = 0
+    gsize = max(1, int(args.abr_group))
+    for key, idxs in groups.items():
+        for c0 in range(0, len(idxs), gsize):
+            chunk = [layers[i] for i in idxs[c0 : c0 + gsize]]
+            out_f, in_f = chunk[0].weight.shape
+            with torch.no_grad():
+                x = torch.stack([l.calib_matrix().float() for l in chunk]).to(device)
+                s = torch.stack([l.scale.detach().float().clamp(0.1, 10.0).reshape(-1).expand(in_f) for l in chunk]).to(device).unsqueeze(1)
+                w = torch.stack([l.weight.detach().float() for l in chunk]).to(device)
+                w_orig = torch.stack([l.weight_orig.detach().float() for l in chunk]).to(device)
+                if chunk[0].bias is not None:
+                    b = torch.stack([l.bias.detach().float() for l in chunk]).to(device)
+                else:
+                    b = torch.zeros(len(chunk), out_f, device=device)
+                y = torch.baddbmm(b.unsqueeze(1), x, w_orig.transpose(1, 2))
+                xs = x / s
+                ws = w * s
+                del x, w_orig
+            p = torch.stack(
+                [torch.stack([l.act_lower.detach(), l.act_upper.detach(), l.weight_lower.detach(), l.weight_upper.detach()]).reshape(4).float() for l in chunk]
+            ).to(device).clone().requires_grad_(True)
+            opt = torch.optim.Adam([p], lr=args.abr_lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=args.abr_weight_decay)
+            n = xs.shape[1]
+            for step in range(args.abr_iters):
+                for g in opt.param_groups:
+                    g["lr"] = abr_schedule(step, args.abr_iters, args.abr_lr, args.abr_min_lr, args.abr_warmup)
+                if args.abr_rows > 0 and args.abr_rows < n:
+                    idx = torch.randint(0, n, (args.abr_rows,), generator=gen).to(device)
+                    loss = _group_loss(p, xs[:, idx], ws, s, b, y[:, idx], args.bits)
+                else:
+                    loss = _group_loss(p, xs, ws, s, b, y, args.bits)
+                if step == 0:
+                    for l_i, v in zip(idxs[c0 : c0 + gsize], loss.detach().cpu().tolist()):
+                        first[l_i] = v
+                opt.zero_grad(set_to_none=True)
+                loss.sum().backward()
+                with torch.no_grad():
+                    # clip_grad_norm_(layer bounds, 1.0), per layer
+                    norm = p.grad.norm(dim=1, keepdim=True)
+                    p.grad.mul_((1.0 / (norm + 1e-6)).clamp(max=1.0))
+                opt.step()
+                _project_group(p)
+            with torch.no_grad():
+                final = _group_loss(p, xs, ws, s, b, y, args.bits).cpu().tolist()
+                pc = p.detach().cpu()
+            for j, (l_i, layer) in enumerate(zip(idxs[c0 : c0 + gsize], chunk)):
+                last[l_i] = final[j]
+                dev, dt = layer.act_lower.device, layer.act_lower.dtype
+                layer.act_lower.data = pc[j, 0].to(device=dev, dtype=dt).reshape(())
+                layer.act_upper.data = pc[j, 1].to(device=dev, dtype=dt).reshape(())
+                layer.weight_lower.data = pc[j, 2].to(device=dev, dtype=dt).reshape(())
+                layer.weight_upper.data = pc[j, 3].to(device=dev, dtype=dt).reshape(())
+            del xs, ws, y, s, b, p, opt
+            done += len(chunk)
+            print(f"[abr] {done}/{len(layers)} layers refined", flush=True)
+    ratio = [last[i] / max(first[i], 1e-20) for i in first]
     return {"abr_mean_loss_ratio": float(np.mean(ratio)) if ratio else 1.0}
 
 
@@ -520,11 +586,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--abr-warmup", type=int, default=300)
     parser.add_argument("--abr-weight-decay", type=float, default=1e-5)
     parser.add_argument("--abr-rows", type=int, default=0, help="rows per ABR step; 0 = the whole calibration batch")
+    parser.add_argument("--abr-group", type=int, default=8, help="same-shaped layers refined side by side (memory/speed only; results are per layer)")
     parser.add_argument("--src", type=int, default=1, help="1 = apply structural residual calibration")
     parser.add_argument("--src-max-relative-norm", type=float, default=0.03)
     parser.add_argument("--hso-mode", choices=["scalar", "channelwise_scale"], default="channelwise_scale")
     parser.add_argument("--clip-init", choices=["minmax", "mse"], default="mse")
-    parser.add_argument("--sanity-images", type=int, default=2, help="also save the runner's own SR of N train LR images")
+    parser.add_argument("--sanity-images", type=int, default=2, help="also save the runner's own SR of N DIV2K LR crops (round-trip check)")
     parser.add_argument("--seed", type=int, default=0)
     return parser
 
@@ -546,16 +613,20 @@ def main() -> None:
     info = configure_quantization(layers, args, device)
     for layer in layers:
         layer.inputs = []
-        layer.outputs = []
     info.update(export_artifact(model, args.output / "quantized_model.pt", args.bits))
 
     if args.sanity_images > 0:
-        split = json.loads((ROOT / "data/splits/train_images.json").read_text())
+        # The runner's own fake-quant SR of a few DIV2K LR crops, for checking
+        # that the exported artifact reproduces this network in the evaluator.
         sdir = args.output / "sanity"
         sdir.mkdir(parents=True, exist_ok=True)
-        for name in split["b100"][: args.sanity_images]:
-            lr = read_rgb(ROOT / "data/downloads/dataset/B100/LR_bicubic/X2" / name)
-            save_rgb(run_model(model, lr, device), sdir / name)
+        for path in sorted(args.calib_dir.glob("*.png"))[: args.sanity_images]:
+            lr = read_rgb(path)
+            _, _, h, w = lr.shape
+            top, left = (h - 96) // 2, (w - 96) // 2
+            lr = lr[:, :, top : top + 96, left : left + 96]
+            save_rgb(lr, sdir / f"{path.stem}_lr.png")
+            save_rgb(run_model(model, lr, device), sdir / f"{path.stem}_sr.png")
 
     meta = {
         "method": args.mode,
