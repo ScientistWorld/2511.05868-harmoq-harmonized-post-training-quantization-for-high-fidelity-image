@@ -1,6 +1,8 @@
-# The system reads this file after the turn ends.
-action: done
+# Once you set action to 'submit' or 'done', STOP immediately.
+# Do NOT sleep, poll, or wait for jobs. The system reads this file
+# only after your turn ends.
+action: pending
 gpus: 0
 test: false
 milestone: core_claim
-notes: "Final independent audit passed: packaged job 55e09839-200 regenerated outputs end-to-end, HarmoQ beats MinMax at fixed 2-bit precision, eval is method-independent, and validate.py --compare passes."
+notes: ""
