@@ -1,0 +1,72 @@
+{
+  "_meta": {
+    "slice": "test",
+    "datasets": {
+      "swinir_light_x2_2bit_b100": 70,
+      "swinir_light_x2_2bit_urban100": 70
+    },
+    "bits": 2,
+    "artifact": "outputs/<method>/quantized_model.pt",
+    "failed_methods": {},
+    "notes": {},
+    "device": "cpu"
+  },
+  "experiments": {
+    "swinir_light_x2_2bit_b100": {
+      "results": {
+        "bicubic": {
+          "psnr": 30.007929720470734,
+          "ssim": 0.8565326937248525,
+          "y_mae": 5.117733282340113,
+          "worst_image_psnr": 23.67738284725982
+        },
+        "swinir_light_fp32": {
+          "psnr": 32.867348856066926,
+          "ssim": 0.9099451874149219,
+          "y_mae": 3.8559814207980287,
+          "worst_image_psnr": 25.603246366220063
+        },
+        "minmax": {
+          "psnr": 30.46141465986687,
+          "ssim": 0.8645882466678453,
+          "y_mae": 5.140654801195609,
+          "worst_image_psnr": 24.36968351811909
+        },
+        "harmoq": {
+          "psnr": 31.553222744329048,
+          "ssim": 0.8912434842518302,
+          "y_mae": 4.505311633904492,
+          "worst_image_psnr": 24.858041935828208
+        }
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "results": {
+        "bicubic": {
+          "psnr": 25.793333885875654,
+          "ssim": 0.799760076913743,
+          "y_mae": 8.836502696471053,
+          "worst_image_psnr": 18.288218181715127
+        },
+        "swinir_light_fp32": {
+          "psnr": 31.744173752518094,
+          "ssim": 0.9171093712508855,
+          "y_mae": 4.808615536140272,
+          "worst_image_psnr": 23.759041406695186
+        },
+        "minmax": {
+          "psnr": 26.43590204843803,
+          "ssim": 0.8205829477355104,
+          "y_mae": 8.474450294460999,
+          "worst_image_psnr": 19.154200815790595
+        },
+        "harmoq": {
+          "psnr": 27.939954183346547,
+          "ssim": 0.8583970287429816,
+          "y_mae": 7.274305268778369,
+          "worst_image_psnr": 20.700944754141272
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "0001x2_sr.png": {
+    "psnr_eval_vs_runner": 43.37279272718178,
+    "frac_pixels_differ": 0.7631383825231481,
+    "max_abs_diff": 9.0
+  },
+  "0002x2_sr.png": {
+    "psnr_eval_vs_runner": 41.07581177398921,
+    "frac_pixels_differ": 0.74365234375,
+    "max_abs_diff": 14.0
+  }
+}
