@@ -1,0 +1,16 @@
+{
+  "on_disk_run_dirs": [
+    "bicubic",
+    "fp32",
+    "harmoq",
+    "harmoq_v2",
+    "minmax"
+  ],
+  "keys_written_by_hidden_test": [
+    "bicubic",
+    "harmoq",
+    "minmax",
+    "swinir_light_fp32"
+  ],
+  "harmoq_v2_written": false
+}

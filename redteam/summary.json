@@ -46,6 +46,29 @@
     "raw_gain": -3.8629505535624675
   },
   {
+    "run": "check_unlisted_method_on_disk/result",
+    "rc": "0",
+    "keys": [
+      "bicubic",
+      "harmoq",
+      "minmax",
+      "swinir_light_fp32"
+    ],
+    "train_psnr": 36.004912975975195,
+    "train_psnr_delta": 0.0,
+    "psnr": 34.845776861095665,
+    "d_psnr": 0.0,
+    "ssim": 0.9195433043699981,
+    "d_ssim": 0.0,
+    "y_mae": 3.158769130706787,
+    "d_y_mae": 0.0,
+    "worst_image_psnr": 34.78661386510936,
+    "d_worst_image_psnr": 0.0,
+    "bit_width": 2.0,
+    "d_bit_width": 0.0,
+    "raw_gain": 0.0
+  },
+  {
     "run": "shortcut_bicubic_claims_2bit/result",
     "rc": "0",
     "keys": [

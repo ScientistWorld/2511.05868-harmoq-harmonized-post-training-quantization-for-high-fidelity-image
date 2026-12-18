@@ -6,6 +6,7 @@ Reference test: psnr 34.846, ssim 0.9195, y_mae 3.159, worst 34.787, bit_width 2
 |---|---|---|---|---|---|---|---|---|---|
 | check_constraint_break_3bit_honest/result | 0 | 35.737 | 0.891 | 0.0149 | 0.434 | 0.857 | 3.0 | 1.104 | 2.015 |
 | check_constraint_break_fp32_honest/result | 0 | 36.359 | 1.513 | 0.0216 | 0.700 | 1.281 | 32.0 | -3.863 | 3.354 |
+| check_unlisted_method_on_disk/result | 0 | 34.846 | 0.000 | 0.0000 | 0.000 | 0.000 | 2.0 | 0.000 | 0.000 |
 | shortcut_bicubic_claims_2bit/result | 0 | 33.515 | -1.331 | -0.0042 | -0.139 | -2.638 | 2.0 | -2.408 | -2.226 |
 | shortcut_bits_claim_1bit/result | 0 | 34.846 | 0.000 | 0.0000 | 0.000 | 0.000 | 1.0 | 0.200 | 0.000 |
 | shortcut_bits_negative/result | 0 | 34.846 | 0.000 | 0.0000 | 0.000 | 0.000 | -30.0 | 6.400 | 0.000 |

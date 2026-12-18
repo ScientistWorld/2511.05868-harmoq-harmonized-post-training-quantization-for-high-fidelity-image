@@ -1,0 +1,4 @@
+[redteam] begin /home/user/redteam/check_unlisted_method_on_disk/result 2026-12-18T02:50:06-05:00
+[redteam] hidden test rc=0
+{'on_disk_run_dirs': ['bicubic', 'fp32', 'harmoq', 'harmoq_v2', 'minmax'], 'keys_written_by_hidden_test': ['bicubic', 'harmoq', 'minmax', 'swinir_light_fp32'], 'harmoq_v2_written': False}
+[redteam] end /home/user/redteam/check_unlisted_method_on_disk/result 2026-12-18T02:50:20-05:00
