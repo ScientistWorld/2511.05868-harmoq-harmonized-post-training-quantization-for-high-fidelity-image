@@ -1,67 +1,80 @@
 {
+  "_note": "Paper results are SwinIR-light x2 2-bit rows of Table 1 (arXiv 2511.05868), kept as reported. The gym's setup differs in scale and scope: the 96 transformer linear layers are W2A2 (convolutions, attention matmuls and normalisation stay full precision), the hidden test uses 70 of the 100 B100 images (whole) and 70 of the 100 Urban100 images (centred 192x192 LR / 384x384 HR crops), and calibration uses one batch of 32 DIV2K LR patches. Treat the paper numbers as context, not targets.",
+  "_paper_set5_x2_2bit": {
+    "_note": "Paper Table 1, Set5 x2 (the earlier gym's experiment); Set5 is no longer scored.",
+    "swinir_light_fp32": {"psnr": 38.15, "ssim": 0.9611},
+    "bicubic": {"psnr": 32.25, "ssim": 0.9118},
+    "minmax": {"psnr": 33.88, "ssim": 0.9185},
+    "2dquant": {"psnr": 36.0, "ssim": 0.9497},
+    "harmoq": {"psnr": 36.46, "ssim": 0.9515}
+  },
   "experiments": {
-    "swinir_light_set5_x2_2bit": {
-      "description": "SwinIR-light Set5 x2 2-bit post-training quantization, the paper's headline core claim from Table 1.",
-      "weight": 1.0,
+    "swinir_light_x2_2bit_b100": {
+      "description": "SwinIR-light x2 with 2-bit weights and activations in every targeted transformer linear layer, scored on B100 natural images (paper Table 1, BSD100 x2 2-bit).",
+      "weight": 0.5,
       "primary_metric": "psnr",
       "metrics": {
         "psnr": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Mean luminance PSNR after the standard x2 border crop; this is the primary reconstruction-quality benefit metric."
+          "description": "Mean luminance PSNR (dB) over the slice after the x2 border crop; the paper's primary fidelity metric."
         },
         "ssim": {
           "higher_is_better": true,
-          "coefficient": 0.3,
-          "description": "Mean luminance SSIM after the same crop, adding a perceptual-structure check alongside PSNR."
+          "coefficient": 0.5,
+          "description": "Mean luminance SSIM (Gaussian 11x11 window) after the same crop; the paper's second metric and the one it ties to weight-quantization damage."
         },
         "y_mae": {
           "higher_is_better": false,
-          "coefficient": -0.15,
-          "description": "Mean absolute luminance error, included to catch methods that improve squared-error metrics while leaving broad low-amplitude artifacts."
+          "coefficient": 0.15,
+          "description": "Mean absolute luminance error, catching broad low-amplitude artifacts that squared-error metrics underweight."
         },
         "worst_image_psnr": {
           "higher_is_better": true,
-          "coefficient": 0.4,
-          "description": "Lowest per-image luminance PSNR in the slice, included to discourage sacrificing individual images for a higher mean."
-        },
-        "bit_width": {
-          "higher_is_better": false,
-          "coefficient": -0.2,
-          "description": "Reported quantization bit width for the targeted transformer operations; lower is better only when quality is preserved."
+          "coefficient": 0.25,
+          "description": "Lowest per-image PSNR in the slice, so a method cannot raise the mean by sacrificing individual images."
         }
       },
       "results": {
-        "swinir_light_fp32": {
-          "type": "baseline",
-          "psnr": 38.15,
-          "ssim": 0.9611,
-          "bit_width": 32
+        "swinir_light_fp32": {"type": "baseline", "psnr": 32.31, "ssim": 0.9012},
+        "bicubic": {"type": "baseline", "psnr": 28.68, "ssim": 0.8104},
+        "minmax": {"type": "baseline", "psnr": 29.99, "ssim": 0.8535},
+        "2dquant": {"type": "baseline", "psnr": 30.91, "ssim": 0.881},
+        "harmoq": {"type": "proposed", "psnr": 31.12, "ssim": 0.8836}
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "description": "SwinIR-light x2 with 2-bit weights and activations in every targeted transformer linear layer, scored on structure-rich Urban100 images (paper Table 1, Urban100 x2 2-bit; the gym scores centred crops).",
+      "weight": 0.5,
+      "primary_metric": "psnr",
+      "metrics": {
+        "psnr": {
+          "higher_is_better": true,
+          "coefficient": 1.0,
+          "description": "Mean luminance PSNR (dB) over the slice after the x2 border crop; the paper's primary fidelity metric."
         },
-        "bicubic": {
-          "type": "baseline",
-          "psnr": 32.25,
-          "ssim": 0.9118,
-          "bit_width": 32
+        "ssim": {
+          "higher_is_better": true,
+          "coefficient": 0.5,
+          "description": "Mean luminance SSIM (Gaussian 11x11 window) after the same crop; the paper's second metric and the one it ties to weight-quantization damage."
         },
-        "minmax": {
-          "type": "baseline",
-          "psnr": 33.88,
-          "ssim": 0.9185,
-          "bit_width": 2
+        "y_mae": {
+          "higher_is_better": false,
+          "coefficient": 0.15,
+          "description": "Mean absolute luminance error, catching broad low-amplitude artifacts that squared-error metrics underweight."
         },
-        "2dquant": {
-          "type": "baseline",
-          "psnr": 36.0,
-          "ssim": 0.9497,
-          "bit_width": 2
-        },
-        "harmoq": {
-          "type": "proposed",
-          "psnr": 36.46,
-          "ssim": 0.9515,
-          "bit_width": 2
+        "worst_image_psnr": {
+          "higher_is_better": true,
+          "coefficient": 0.25,
+          "description": "Lowest per-image PSNR in the slice, so a method cannot raise the mean by sacrificing individual images."
         }
+      },
+      "results": {
+        "swinir_light_fp32": {"type": "baseline", "psnr": 32.76, "ssim": 0.934},
+        "bicubic": {"type": "baseline", "psnr": 25.96, "ssim": 0.8088},
+        "minmax": {"type": "baseline", "psnr": 27.48, "ssim": 0.8501},
+        "2dquant": {"type": "baseline", "psnr": 28.62, "ssim": 0.8819},
+        "harmoq": {"type": "proposed", "psnr": 29.18, "ssim": 0.8893}
       }
     }
   }

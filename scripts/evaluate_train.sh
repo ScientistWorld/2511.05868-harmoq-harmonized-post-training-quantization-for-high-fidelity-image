@@ -1,5 +1,6 @@
 #!/bin/bash
-# Evaluate the visible train slice of saved super-resolution artifacts.
+# Score every method under outputs/ (each outputs/<method>/quantized_model.pt)
+# on the visible train slice; writes scoring/scores_train.json.
 
 set -euo pipefail
 

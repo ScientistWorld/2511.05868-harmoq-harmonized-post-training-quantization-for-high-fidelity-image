@@ -7,18 +7,20 @@
 
 ## Short Summary
 
-The paper studies post-training quantization for super-resolution models, where
-2-bit quantization usually destroys high-frequency reconstruction quality. It
-proposes HarmoQ, a calibration pipeline designed to reduce the coupled effects
-of activation and weight quantization noise. The compact reproduction focuses on
-the paper's SwinIR-light Set5 x2 2-bit result, comparing bicubic resizing,
-full-precision SwinIR-light, simple MinMax quantization, and HarmoQ.
+The paper studies post-training quantization (PTQ) for super-resolution
+models, where 2-bit quantization usually destroys high-frequency detail. This
+gym quantizes the 96 transformer linear layers of the released SwinIR-light x2
+model to 2-bit weights and activations and scores the result on held-out B100
+and Urban100 images. A method submits only the quantizers and integer weight
+codes; the evaluator runs the network itself and enforces the 2-bit,
+post-training contract.
 
 ## Key Results
 
-- The paper reports that HarmoQ substantially improves over simple 2-bit MinMax
-  quantization on SwinIR-light Set5 x2.
-- The headline constraint is low precision: targeted layers use 2-bit
-  quantized weights and activations.
-- This workspace evaluates quality with PSNR and SSIM and checks bit width as a
-  constraint metric.
+- The paper reports that HarmoQ substantially improves over MinMax 2-bit
+  quantization of SwinIR-light and over prior PTQ methods (Table 1).
+- The reference reproduction (HarmoQ calibrated on DIV2K patches) clearly
+  beats the evaluator's MinMax 2-bit baseline on both benchmarks while
+  staying well below full precision; see `scoring/scores_test.json`.
+- Quality is measured with luminance PSNR, SSIM, luminance MAE and the
+  worst-image PSNR; the 2-bit precision is a hard constraint, not a metric.

@@ -2,27 +2,29 @@
 
 ## Research Problem
 
-This benchmark is about post-training quantization for image super-resolution.
-The central question is how to preserve reconstruction fidelity when a
-pretrained SR network is reduced to very low precision without full retraining.
+Post-training quantization for image super-resolution: how to keep the
+reconstruction fidelity of a pretrained SR network when its transformer
+linear layers run with 2-bit weights and 2-bit activations, using only
+unlabeled calibration images and modest compute.
 
 ## Core Contribution
 
-The paper's contribution is a post-training procedure for low-bit SR
-quantization. A scientist improving this benchmark should work on ways to set,
-adapt, or compensate quantization parameters for the fixed pretrained SR model.
+The paper's contribution is a post-training procedure that sets quantization
+parameters for weights and activations jointly rather than independently. A
+scientist improving this benchmark should work on how those parameters are
+chosen for the fixed pretrained model.
 
 ## Approach Scope
 
-In-scope work may change how calibration data is used, how quantization ranges
-are selected, how quantization error is modeled, or how low-precision layer
-outputs are corrected. It may also improve the numerical implementation of
-quantized operations, as long as the result remains a post-training
-quantization method for the fixed SR model.
+In scope: how calibration data is sampled and used; how clipping ranges,
+per-channel smoothing and per-output-channel weight grids are chosen; which
+way each weight is rounded; bias correction; layer-wise, block-wise or
+network-output reconstruction objectives; better numerical optimization of any
+of these. Everything must fit the W2A2 artifact contract.
 
 ## Out of Bounds
 
-Do not switch to a different SR architecture, train a new full-precision model,
-fine-tune the backbone on Set5 labels, ensemble multiple SR models, or report a
-higher bit width under the compact 2-bit experiment. Those changes can improve
-PSNR but do not address the same scientific claim.
+Retraining the network's weights beyond choosing their rounding (the
+evaluator rejects it), changing the architecture or the full-precision parts,
+a different or larger SR model, ensembles, and any use of B100 or Urban100
+images outside the visible train split.

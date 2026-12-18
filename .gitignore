@@ -233,3 +233,6 @@ tmp/
 protocol.md
 *.egg-info
 core.[0-9]*
+# Hidden-test assets are tracked: the evaluator's own pinned copy of the
+# full-precision checkpoint lives next to the test images.
+!eval/test/data/swinir_light_x2_params.pt

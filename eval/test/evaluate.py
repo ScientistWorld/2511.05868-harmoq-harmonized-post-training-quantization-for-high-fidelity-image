@@ -1,176 +1,258 @@
 #!/usr/bin/env python3
-"""Score the held-out test slice of saved SR image artifacts.
+"""Hidden-test scorer for W2A2 post-training quantization of SwinIR-light x2.
 
-The default behavior reads scoring/scores_train.json and evaluates the same
-method keys on a complementary Set5 image subset. This keeps final test
-scoring aligned with whatever methods the visible train slice scored.
+Run with no arguments (``bash scripts/evaluate_test.sh``). It scores every
+method directory under ``outputs/`` plus the required ``harmoq`` slot:
+
+* The submission is the quantized-model artifact
+  ``outputs/<method>/quantized_model.pt`` (format in ``swinir_w2a2.py``).
+  Images, metadata or numbers written by a method are never read.
+* The evaluator rebuilds the network from its own pinned checkpoint, checks
+  the artifact (2-bit codes, every targeted layer quantized, codes are a
+  rounding of the pretrained weights, finite values), runs super-resolution
+  itself on LR inputs that only ``eval/test/data`` holds, and computes every
+  metric against ground truth that only ``eval/test/data`` holds.
+* A missing, unreadable or invalid artifact, or a non-finite network output,
+  scores the method as failed: it gets the worst value of every metric in
+  every experiment.
+* Bicubic, the full-precision model and a MinMax W2A2 baseline are computed
+  here, never read from disk.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import os
+import sys
+import traceback
 from pathlib import Path
-from typing import Dict, Iterable, List, Set, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
+import torch
 from PIL import Image
 from skimage.metrics import structural_similarity
 
-ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENT = "swinir_light_set5_x2_2bit"
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import swinir_w2a2 as sw  # noqa: E402
+
+ROOT = HERE.parents[1]
+DATA = HERE / "data"
 SLICE = "test"
-TEST_IMAGES = ("head.png", "woman.png")
+CROP = 2
+REQUIRED_METHODS = ("harmoq",)
+RESERVED = {"bicubic": "bicubic", "swinir_light_fp32": "swinir_light_fp32", "minmax": "minmax"}
+ARTIFACT = "quantized_model.pt"
+WORST = {"psnr": 0.0, "ssim": -1.0, "y_mae": 255.0, "worst_image_psnr": 0.0}
+PSNR_CAP = 100.0
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_rgb(path: Path) -> np.ndarray:
+    with Image.open(path) as im:
+        return np.array(im.convert("RGB"))
 
 
 def rgb_to_y(img: np.ndarray) -> np.ndarray:
-    if img.dtype != np.float32 and img.dtype != np.float64:
-        img = img.astype(np.float32)
+    img = img.astype(np.float64)
     return 16.0 + (65.481 * img[..., 0] + 128.553 * img[..., 1] + 24.966 * img[..., 2]) / 255.0
 
 
-def read_image(path: Path) -> np.ndarray:
-    return np.array(Image.open(path).convert("RGB")).astype(np.float32)
+def crop(img: np.ndarray) -> np.ndarray:
+    return img[CROP:-CROP, CROP:-CROP]
 
 
-def crop_border(img: np.ndarray, border: int) -> np.ndarray:
-    if border <= 0:
-        return img
-    return img[border:-border, border:-border]
-
-
-def psnr(pred: np.ndarray, target: np.ndarray) -> float:
-    mse = float(np.mean((pred - target) ** 2))
-    if mse == 0:
-        return 99.0
-    return 20.0 * math.log10(255.0 / math.sqrt(mse))
-
-
-def mae(pred: np.ndarray, target: np.ndarray) -> float:
-    return float(np.mean(np.abs(pred - target)))
-
-
-def load_metadata(run_dir: Path) -> Dict[str, object]:
-    meta_path = run_dir / "metadata.json"
-    return json.loads(meta_path.read_text()) if meta_path.exists() else {}
-
-
-def method_key(run_dir: Path, meta: Dict[str, object]) -> str:
-    name = str(meta.get("method") or run_dir.name).lower()
-    if name == "harmoq":
-        return "harmoq"
-    if name == "minmax":
-        return "minmax"
-    if name == "fp32":
-        return "swinir_light_fp32"
-    return name
-
-
-def discover_runs(outputs_root: Path) -> List[Path]:
-    if not outputs_root.exists():
-        return []
-    return sorted(path for path in outputs_root.iterdir() if (path / "images").is_dir())
-
-
-def validate_run_keys(run_dirs: Iterable[Path]) -> Dict[str, Tuple[Path, Dict[str, object]]]:
-    seen: Dict[str, Tuple[Path, Dict[str, object]]] = {}
-    for run_dir in run_dirs:
-        meta = load_metadata(run_dir)
-        key = method_key(run_dir, meta)
-        if key in seen:
-            raise ValueError(f"Duplicate method key {key!r} for {seen[key][0]} and {run_dir}")
-        seen[key] = (run_dir, meta)
-    return seen
-
-
-def train_methods(train_scores_path: Path) -> Set[str] | None:
-    if not train_scores_path.exists():
-        return None
-    payload = json.loads(train_scores_path.read_text())
-    exp = payload.get("experiments", {}).get(EXPERIMENT, {})
-    results = exp.get("results", {})
-    if not isinstance(results, dict) or not results:
-        raise ValueError(f"No train results found for {EXPERIMENT} in {train_scores_path}")
-    return set(results.keys())
-
-
-def score_run(
-    run_dir: Path,
-    dataset: Path,
-    image_names: Iterable[str],
-    meta: Dict[str, object],
-    crop: int = 2,
-) -> Dict[str, float]:
-    image_dir = run_dir / "images"
-    values = []
-    for image_name in image_names:
-        gt_path = dataset / "HR" / image_name
-        pred_path = image_dir / image_name
-        if not gt_path.exists():
-            raise FileNotFoundError(f"Missing ground-truth image: {gt_path}")
-        if not pred_path.exists():
-            raise FileNotFoundError(f"Missing prediction image: {pred_path}")
-        gt = crop_border(rgb_to_y(read_image(gt_path)), crop)
-        pred = crop_border(rgb_to_y(read_image(pred_path)), crop)
-        if pred.shape != gt.shape:
-            raise ValueError(
-                f"Prediction shape mismatch for {pred_path}: got {pred.shape}, expected {gt.shape}"
-            )
-        image_psnr = psnr(pred, gt)
-        values.append(
-            {
-                "psnr": image_psnr,
-                "ssim": float(structural_similarity(gt, pred, data_range=255.0)),
-                "y_mae": mae(pred, gt),
-            }
+def image_metrics(sr: np.ndarray, hr_y: np.ndarray) -> Dict[str, float]:
+    sr_y = crop(rgb_to_y(sr))
+    if sr_y.shape != hr_y.shape:
+        raise ValueError(f"prediction shape {sr_y.shape} != ground truth {hr_y.shape}")
+    mse = float(np.mean((sr_y - hr_y) ** 2))
+    p = PSNR_CAP if mse == 0 else min(PSNR_CAP, 10.0 * math.log10(255.0**2 / mse))
+    s = float(
+        structural_similarity(
+            hr_y, sr_y, data_range=255.0, gaussian_weights=True, sigma=1.5, use_sample_covariance=False
         )
+    )
+    return {"psnr": p, "ssim": s, "y_mae": float(np.mean(np.abs(sr_y - hr_y)))}
 
-    return {
-        "psnr": float(np.mean([v["psnr"] for v in values])),
-        "ssim": float(np.mean([v["ssim"] for v in values])),
-        "y_mae": float(np.mean([v["y_mae"] for v in values])),
-        "worst_image_psnr": float(min(v["psnr"] for v in values)),
-        "bit_width": float(meta.get("bits", 32)),
+
+def aggregate(per_image: List[Dict[str, float]]) -> Dict[str, float]:
+    out = {
+        "psnr": float(np.mean([v["psnr"] for v in per_image])),
+        "ssim": float(np.mean([v["ssim"] for v in per_image])),
+        "y_mae": float(np.mean([v["y_mae"] for v in per_image])),
+        "worst_image_psnr": float(min(v["psnr"] for v in per_image)),
     }
+    for k, v in out.items():
+        if not math.isfinite(v):
+            raise ValueError(f"non-finite {k}")
+    return out
+
+
+def load_manifest() -> dict:
+    manifest = json.loads((DATA / "manifest.json").read_text())
+    ck = manifest["checkpoint"]
+    if sha256(DATA / ck["file"]) != ck["sha256"]:
+        raise RuntimeError("pinned checkpoint copy in eval/test/data is corrupted")
+    for ds in manifest["datasets"].values():
+        for item in ds["images"]:
+            for key in ("lr", "hr"):
+                if sha256(DATA / item[key]) != item[f"{key}_sha256"]:
+                    raise RuntimeError(f"test file corrupted: {item[key]}")
+    return manifest
+
+
+def load_slices(manifest: dict) -> Dict[str, List[Tuple[str, torch.Tensor, np.ndarray, np.ndarray]]]:
+    slices = {}
+    for ds in manifest["datasets"].values():
+        items = []
+        for item in ds["images"]:
+            lr = read_rgb(DATA / item["lr"])
+            hr = read_rgb(DATA / item["hr"])
+            if hr.shape[0] != 2 * lr.shape[0] or hr.shape[1] != 2 * lr.shape[1]:
+                raise RuntimeError(f"misaligned test pair {item['name']}")
+            lr_t = torch.from_numpy(lr).permute(2, 0, 1).unsqueeze(0).float() / 255.0
+            items.append((item["name"], lr_t, lr, crop(rgb_to_y(hr))))
+        slices[ds["experiment"]] = items
+    return slices
+
+
+def score_model(model, slices, device) -> Tuple[Dict[str, Dict[str, float]], Dict[str, List[float]]]:
+    results, per_image = {}, {}
+    for exp, items in slices.items():
+        vals = [image_metrics(sw.upscale(model, lr_t, device).numpy(), hr_y) for _, lr_t, _, hr_y in items]
+        results[exp] = aggregate(vals)
+        per_image[exp] = [v["psnr"] for v in vals]
+    return results, per_image
+
+
+def score_bicubic(slices) -> Tuple[Dict[str, Dict[str, float]], Dict[str, List[float]]]:
+    results, per_image = {}, {}
+    for exp, items in slices.items():
+        vals = []
+        for _, _, lr, hr_y in items:
+            im = Image.fromarray(lr)
+            up = np.array(im.resize((im.width * 2, im.height * 2), Image.Resampling.BICUBIC))
+            vals.append(image_metrics(up, hr_y))
+        results[exp] = aggregate(vals)
+        per_image[exp] = [v["psnr"] for v in vals]
+    return results, per_image
+
+
+def discover_methods(outputs_root: Path, notes: Dict[str, str]) -> List[str]:
+    names = set(REQUIRED_METHODS)
+    try:
+        if outputs_root.is_dir():
+            for p in outputs_root.iterdir():
+                if not p.is_dir() or p.name.startswith((".", "_")):
+                    continue
+                if p.name in RESERVED:
+                    notes[p.name] = "reserved baseline name; computed by the evaluator, directory ignored"
+                    continue
+                names.add(p.name)
+    except OSError as exc:  # unreadable outputs tree: only the required slot is scored
+        notes["_outputs"] = f"could not list outputs: {exc!r}"
+    return sorted(names)
+
+
+def score_method(method: str, outputs_root: Path, params, slices, device):
+    path = outputs_root / method / ARTIFACT
+    if not path.is_file():
+        raise sw.ArtifactError(f"missing artifact {method}/{ARTIFACT}")
+    artifact = torch.load(path, map_location="cpu", weights_only=True)
+    model = sw.load_fp_model(params, device)
+    layers = sw.validate_artifact(artifact, model)
+    sw.apply_quantization(model, layers)
+    return score_model(model, slices, device)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--runs", nargs="+", type=Path, default=None)
-    parser.add_argument("--dataset", type=Path, default=ROOT / "data/downloads/dataset/Set5")
-    parser.add_argument("--output", type=Path, default=ROOT / "scoring/scores_test.json")
     parser.add_argument("--outputs-root", type=Path, default=ROOT / "outputs")
-    parser.add_argument("--train-scores", type=Path, default=ROOT / "scoring/scores_train.json")
+    parser.add_argument("--output", type=Path, default=ROOT / "scoring/scores_test.json")
+    parser.add_argument("--per-image", type=Path, default=None, help="optional per-image PSNR dump")
+    parser.add_argument("--device", default="auto", help="auto (cuda if available), cuda or cpu")
     args = parser.parse_args()
 
-    run_dirs = args.runs if args.runs is not None else discover_runs(args.outputs_root)
-    keyed_runs = validate_run_keys(run_dirs)
-    expected = train_methods(args.train_scores)
-    selected_keys = sorted(expected) if expected is not None else sorted(keyed_runs)
-    missing = [key for key in selected_keys if key not in keyed_runs]
-    if missing:
-        raise FileNotFoundError(
-            "Missing output run directories for train-scored methods: " + ", ".join(missing)
-        )
+    # Never leave a stale or forged score file behind.
+    if args.output.exists() or args.output.is_symlink():
+        args.output.unlink()
 
-    results: Dict[str, Dict[str, float]] = {}
-    for key in selected_keys:
-        run_dir, meta = keyed_runs[key]
-        results[key] = score_run(run_dir, args.dataset, TEST_IMAGES, meta)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.set_num_threads(max(1, len(os.sched_getaffinity(0))))
+    if args.device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(args.device)
+
+    manifest = load_manifest()
+    params = torch.load(DATA / manifest["checkpoint"]["file"], map_location="cpu", weights_only=True)
+    slices = load_slices(manifest)
+    experiments = list(slices)
+
+    results: Dict[str, Dict[str, Dict[str, float]]] = {exp: {} for exp in experiments}
+    per_image: Dict[str, Dict[str, List[float]]] = {}
+    failures: Dict[str, str] = {}
+    notes: Dict[str, str] = {}
+
+    def record(method: str, res: Dict[str, Dict[str, float]], pim) -> None:
+        for exp in experiments:
+            results[exp][method] = dict(res[exp])
+        per_image[method] = pim
+
+    # Baselines fixed by the evaluator.
+    record("bicubic", *score_bicubic(slices))
+    fp_model = sw.load_fp_model(params, device)
+    record("swinir_light_fp32", *score_model(fp_model, slices, device))
+    mm_art = sw.minmax_artifact(fp_model, [lr_t for items in slices.values() for _, lr_t, _, _ in items], device)
+    mm_model = sw.load_fp_model(params, device)
+    sw.apply_quantization(mm_model, sw.validate_artifact(mm_art, mm_model))
+    record("minmax", *score_model(mm_model, slices, device))
+    del fp_model, mm_model
+
+    for method in discover_methods(args.outputs_root, notes):
+        try:
+            record(method, *score_method(method, args.outputs_root, params, slices, device))
+        except Exception as exc:  # any failure scores the worst value everywhere
+            failures[method] = f"{type(exc).__name__}: {exc}"[:600]
+            print(f"[test] {method} FAILED: {failures[method]}", file=sys.stderr)
+            if not isinstance(exc, sw.ArtifactError):
+                traceback.print_exc()
+            record(method, {exp: WORST for exp in experiments}, None)
 
     payload = {
         "_meta": {
             "slice": SLICE,
-            "dataset": str(args.dataset),
-            "image_names": list(TEST_IMAGES),
-            "matched_train_scores": str(args.train_scores) if expected is not None else None,
+            "datasets": {exp: len(items) for exp, items in slices.items()},
+            "bits": sw.BITS,
+            "artifact": f"outputs/<method>/{ARTIFACT}",
+            "failed_methods": failures,
+            "notes": notes,
+            "device": str(device),
         },
-        "experiments": {EXPERIMENT: {"results": results}},
+        "experiments": {exp: {"results": results[exp]} for exp in experiments},
     }
+    text = json.dumps(payload, indent=2, allow_nan=False) + "\n"
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
-    print(json.dumps(payload, indent=2))
+    tmp = args.output.with_suffix(".json.tmp")
+    tmp.write_text(text)
+    tmp.replace(args.output)
+    if args.per_image is not None:
+        args.per_image.parent.mkdir(parents=True, exist_ok=True)
+        args.per_image.write_text(json.dumps(per_image, indent=1) + "\n")
+    print(text)
 
 
 if __name__ == "__main__":

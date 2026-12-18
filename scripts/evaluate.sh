@@ -1,8 +1,9 @@
 #!/bin/bash
-# Standard evaluator for super-resolution output artifacts.
+# Score every method under outputs/ on the visible train slice
+# (alias of scripts/evaluate_train.sh; writes scoring/scores_train.json).
 
 set -euo pipefail
 
 cd /home/user
 
-python eval/evaluate_sr.py "$@"
+bash scripts/evaluate_train.sh "$@"
