@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "slice": "test",
+    "datasets": {
+      "swinir_light_x2_2bit_b100": 70,
+      "swinir_light_x2_2bit_urban100": 70
+    },
+    "bits": 2,
+    "artifact": "outputs/<method>/quantized_model.pt",
+    "failed_methods": {
+      "harmoq": "ArtifactError: missing artifact harmoq/quantized_model.pt"
+    },
+    "notes": {},
+    "device": "cuda"
+  },
+  "experiments": {
+    "swinir_light_x2_2bit_b100": {
+      "results": {
+        "bicubic": {
+          "psnr": 30.007929720470734,
+          "ssim": 0.8565326937248525,
+          "y_mae": 5.117733282340113,
+          "worst_image_psnr": 23.67738284725982
+        },
+        "swinir_light_fp32": {
+          "psnr": 32.86734878365295,
+          "ssim": 0.9099451976389911,
+          "y_mae": 3.8559820035907144,
+          "worst_image_psnr": 25.60324224676664
+        },
+        "minmax": {
+          "psnr": 30.462782537257926,
+          "ssim": 0.8646576763306983,
+          "y_mae": 5.139371318537095,
+          "worst_image_psnr": 24.377032356354494
+        },
+        "harmoq": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        }
+      }
+    },
+    "swinir_light_x2_2bit_urban100": {
+      "results": {
+        "bicubic": {
+          "psnr": 25.793333885875654,
+          "ssim": 0.799760076913743,
+          "y_mae": 8.836502696471053,
+          "worst_image_psnr": 18.288218181715127
+        },
+        "swinir_light_fp32": {
+          "psnr": 31.74417167569752,
+          "ssim": 0.9171093954799349,
+          "y_mae": 4.808615281840824,
+          "worst_image_psnr": 23.75904139037428
+        },
+        "minmax": {
+          "psnr": 26.43541299686599,
+          "ssim": 0.8206001835292522,
+          "y_mae": 8.474931817985757,
+          "worst_image_psnr": 19.158338058332596
+        },
+        "harmoq": {
+          "psnr": 0.0,
+          "ssim": -1.0,
+          "y_mae": 255.0,
+          "worst_image_psnr": 0.0
+        }
+      }
+    }
+  }
+}
