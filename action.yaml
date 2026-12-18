@@ -1,6 +1,8 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: done
+action: pending
+gpus: 0
+test: false
 milestone: core_claim
-notes: "Redteam done: score follows quality for >0.1 dB changes; ABR is a no-op (seed spread 0); major shortcuts: test GT in data/ (copy or overwrite -> 99 dB), self-reported bit width (FP32 or half-FP claimed as 2-bit), missing/crashed entries not filled with worst values. See REDTEAM.md."
+notes: ""
