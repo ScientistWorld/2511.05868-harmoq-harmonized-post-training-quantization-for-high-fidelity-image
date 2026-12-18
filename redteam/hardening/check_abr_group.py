@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check that refining same-shaped layers side by side (--abr-group G) gives the
-same bounds as refining each layer alone (G = 1)."""
+same bounds as refining each layer alone (G = 1). Uses the runner's default
+quantizer granularity (per-output-channel weight bounds)."""
 
 from __future__ import annotations
 
@@ -35,6 +36,13 @@ def make_layers(device):
     return layers
 
 
+def bounds(layer) -> list:
+    """All clipping bounds of a layer as a flat list (per-channel weight bounds included)."""
+    return torch.cat(
+        [layer.act_lower.detach().reshape(-1), layer.act_upper.detach().reshape(-1), layer.weight_lower.detach().reshape(-1), layer.weight_upper.detach().reshape(-1)]
+    ).cpu().tolist()
+
+
 def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda":
@@ -48,9 +56,9 @@ def main() -> None:
             l.inputs = list(b.inputs)
         args.abr_group = g
         info = hr.run_abr(layers, args, device)
-        res[g] = (info, [[float(l.act_lower), float(l.act_upper), float(l.weight_lower), float(l.weight_upper)] for l in layers])
+        res[g] = (info, [bounds(l) for l in layers])
     diff = max(abs(a - b) for la, lb in zip(res[1][1], res[3][1]) for a, b in zip(la, lb))
-    init = [[float(l.act_lower), float(l.act_upper), float(l.weight_lower), float(l.weight_upper)] for l in base]
+    init = [bounds(l) for l in base]
     moved = max(abs(a - b) for la, lb in zip(res[1][1], init) for a, b in zip(la, lb))
     out = {"group1": res[1], "group3": res[3], "init": init, "max_abs_bound_diff": diff, "max_bound_move": moved}
     print(json.dumps(out, indent=1))

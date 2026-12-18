@@ -29,5 +29,10 @@
 - Confirmed the latest packaged end-to-end job `55e09839-200` supports the compact core claim: HarmoQ 35.54 dB PSNR / 0.9435 SSIM versus MinMax 33.98 dB PSNR / 0.9285 SSIM at fixed 2-bit precision.
 - Confirmed `scripts/run.sh` calls `scripts/reproduce.sh`, `eval/` remains method-independent, and `python validate.py --compare` passes.
 
+### [2026-12-18 14:30] - core_claim
+- Hardening pass (iteration 11): the evaluator now runs the method's W2A2 artifact itself on a hidden 70-image B100 + 70-image Urban100 test (LR = MATLAB bicubic of the mod-cropped HR), enforces the 2-bit post-training contract (failure = worst value in every metric), and computes all baselines. See `HARDENING.md`.
+- Reference restored to the paper's settings: DIV2K calibration (32 random 64x64 LR patches), ABR with gradients reaching the bounds and the paper's 3000-iteration schedule, per-output-channel weight ranges.
+- Hidden test (job `c24eae20-4db`): HarmoQ 31.56 dB / 0.8913 (B100) and 27.94 dB / 0.8584 (Urban100) vs MinMax 30.46 / 26.44 and FP32 32.87 / 31.74, i.e. +1.09 / +1.51 dB over MinMax (paper: +1.13 / +1.70). Calibration-seed spread <= 0.025 dB.
+
 ## Stop Justification
 - Completed at milestone `core_claim`.

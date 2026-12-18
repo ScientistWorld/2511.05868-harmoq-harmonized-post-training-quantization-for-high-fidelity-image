@@ -1,10 +1,12 @@
 #!/bin/bash
-# Job entry point. This hardening job builds the hidden test, reruns the
-# reference and scores the variants/shortcuts (redteam/hardening/run_all.sh).
-# The final state of this file runs scripts/reproduce.sh.
+# Job entry point: end-to-end reproduction of the reference (download check,
+# HarmoQ W2A2 PTQ, train and hidden-test scoring, validation).
 
 set -euo pipefail
 
 cd /home/user
 
-bash redteam/hardening/run_all.sh
+bash scripts/reproduce.sh
+# Hardening check kept for this final verification job only: grouped ABR
+# (same-shaped layers stepped together) equals per-layer ABR with per-channel bounds.
+python redteam/hardening/check_abr_group.py > redteam/hardening/results/check_abr_group.json 2> redteam/hardening/logs/check_abr_group.log || echo "grouped ABR check failed"
