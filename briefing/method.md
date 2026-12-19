@@ -44,7 +44,9 @@ activations, HarmoQ applies three steps to each quantized layer:
   gradient-norm clipping 1.0, on the full calibration batch, straight-through
   rounding with gradients reaching the clipping bounds. Each layer has its own
   optimizer state and gradient clipping; same-shaped layers are stepped side
-  by side for speed (`--abr-group`), which does not change the result.
+  by side for speed (`--abr-group`, 8 unless GPU memory is short). This is
+  mathematically the same as refining layers one by one; only the
+  floating-point summation order differs.
 - Export to the evaluator's W2A2 artifact; codes are projected onto the
   rounding of the pretrained weights (a no-op for almost all codes).
 

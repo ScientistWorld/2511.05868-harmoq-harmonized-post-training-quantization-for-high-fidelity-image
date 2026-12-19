@@ -33,6 +33,7 @@
 - Hardening pass (iteration 11): the evaluator now runs the method's W2A2 artifact itself on a hidden 70-image B100 + 70-image Urban100 test (LR = MATLAB bicubic of the mod-cropped HR), enforces the 2-bit post-training contract (failure = worst value in every metric), and computes all baselines. See `HARDENING.md`.
 - Reference restored to the paper's settings: DIV2K calibration (32 random 64x64 LR patches), ABR with gradients reaching the bounds and the paper's 3000-iteration schedule, per-output-channel weight ranges.
 - Hidden test (job `c24eae20-4db`): HarmoQ 31.56 dB / 0.8913 (B100) and 27.94 dB / 0.8584 (Urban100) vs MinMax 30.46 / 26.44 and FP32 32.87 / 31.74, i.e. +1.09 / +1.51 dB over MinMax (paper: +1.13 / +1.70). Calibration-seed spread <= 0.025 dB.
+- End-to-end `scripts/run.sh` -> `scripts/reproduce.sh` (job `8457dd22-559`) reproduced these reference scores bit-identically and `validate.py --compare --post-design` passed.
 
 ## Stop Justification
 - Completed at milestone `core_claim`.

@@ -109,7 +109,8 @@ These are not comparable numerically: different images, and a test that now runs
 ## 6. Noise and stability
 
 - **Calibration seeds** (DIV2K patch sampling): seeds 1 and 2 move the reference by −0.002/−0.005 dB (B100) and +0.025/+0.016 dB (Urban100). That is 40–60× smaller than the paper's effect (HarmoQ vs MinMax) and 25–60× smaller than the better variant's gain.
-- **Run-to-run:** the per-tensor reference reproduced bit-identically across two separate jobs (31.183 / 27.603).
+- **Run-to-run:** the final reference reproduced bit-identically in the end-to-end `scripts/reproduce.sh` job `8457dd22-559` (31.5552 / 27.9415 test, 29.8678 / 28.2806 train). The per-tensor reference also reproduced bit-identically across two jobs (31.183 / 27.603).
+  - On a GPU with too little free memory for stacks of 8, ABR uses smaller stacks (§7). The result can then shift slightly through float summation order, an effect expected to be no larger than the calibration-seed spread; it was not measured.
 - **Device:** the hidden test rerun on CPU differs from GPU by at most 0.002 dB PSNR (`results/reference_scores_test_cpu.json`).
 - **No wall-clock dependence.** No metric depends on time, and there are no time limits in the method's path.
 - **Cost:** the GPU hidden test and train scoring together take about 1.5 minutes; the hidden test alone on CPU takes about 13 minutes. It never retrains.
@@ -121,7 +122,10 @@ These are not comparable numerically: different images, and a test that now runs
 
 - **Calibration** now follows the paper: one batch of 32 random 64×64 LR patches (128×128 HR) from DIV2K training images. It used to be the 5 Set5 images, including the 2 test inputs.
 - **ABR** now actually moves the bounds: the STE passes gradients to the clipping range. It uses the paper's schedule (Adam, lr 1e-2, 300 warm-up steps, cosine to 1e-4 over 3000 iterations, weight decay 1e-5, per-layer gradient clipping at 1.0, feasibility projection) on the full calibration batch.
-  - Same-shaped layers are stepped side by side for speed. Each layer keeps its own optimizer state and clipping, and this matched one-layer-at-a-time refinement to 7e-6 (`results_pertensor/check_abr_group.json`).
+  - Same-shaped layers are stepped side by side for speed. Each layer keeps its own optimizer state and clipping, so this is mathematically one-layer-at-a-time refinement.
+    - With per-tensor bounds it matched one-layer-at-a-time refinement to 7e-6 (`results_pertensor/check_abr_group.json`).
+    - With per-channel bounds the different floating-point summation order is amplified by Adam on near-zero channel gradients: bounds differ by up to 0.05 (they move by up to 1.17 during ABR), and the final layer-loss ratio is 0.7762 vs 0.7766 (`results/check_abr_group.json`; the check's 1e-3 tolerance flags this).
+    - The stack size is 8 unless GPU memory is short, and at a fixed stack size the reference is bit-reproducible (§6).
   - In the final configuration ABR is worth +0.69 / +0.27 dB.
 - **Weight quantization is per output channel** (paper configuration table), with per-channel MSE clip initialization. Activations stay per-tensor.
 - **The test is now B100 + Urban100**, two of the paper's Table 1 datasets. `scoring/reference.json` holds their paper numbers. The old Set5 numbers are kept under `_paper_set5_x2_2bit`.

@@ -517,8 +517,10 @@ def run_abr(layers: List[HarmoQLinear], args, device: torch.device) -> Dict[str,
     layer losses are independent (each depends only on that layer's four
     bounds), so layers of the same shape are stacked and stepped together:
     Adam and weight decay are elementwise and the gradient clipping is computed
-    per layer, which makes this identical to refining them one by one. The
-    stack size only trades memory for speed.
+    per layer, which makes this mathematically identical to refining them one
+    by one. The stack size trades memory for speed; it changes only the
+    floating-point summation order (which Adam can amplify slightly for
+    per-channel bounds whose gradient is near zero).
     """
     gen = torch.Generator(device="cpu").manual_seed(args.seed)
     groups: Dict[tuple, List[int]] = {}
