@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: core_claim
-notes: "Hardening rerun with the paper's per-output-channel weight quantization restored in the reference (the per-tensor run is archived in redteam/hardening/results_pertensor: reference 31.18/27.60 dB, MinMax -0.72/-1.17, distillation +0.71/+1.08, seed noise <=0.09, all shortcuts rejected, CPU=GPU within 0.0014 dB, but the HSO-only ablation outranked the reference by +0.04/+0.13). Reruns reference, all variants (plus QAT with lr 1e-3 and the per-tensor reference as a variant) and shortcuts through the hidden test."
+notes: "Final verification job: scripts/run.sh -> scripts/reproduce.sh end to end (offline download check, HarmoQ per-channel reference alone, train + hidden-test scoring into scoring/scores_*.json, validate.py --compare --post-design), then the grouped-ABR equivalence check with per-channel bounds. Hardening results are in HARDENING.md (job c24eae20-4db: reference 31.56/27.94 dB vs MinMax 30.46/26.44, better variant +0.68/+1.51, all shortcuts rejected)."
