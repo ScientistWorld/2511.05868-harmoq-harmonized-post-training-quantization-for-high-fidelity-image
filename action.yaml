@@ -1,8 +1,6 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: submit
-gpus: 1
-test: false
+action: done
 milestone: core_claim
-notes: "Final verification job: scripts/run.sh -> scripts/reproduce.sh end to end (offline download check, HarmoQ per-channel reference alone, train + hidden-test scoring into scoring/scores_*.json, validate.py --compare --post-design), then the grouped-ABR equivalence check with per-channel bounds. Hardening results are in HARDENING.md (job c24eae20-4db: reference 31.56/27.94 dB vs MinMax 30.46/26.44, better variant +0.68/+1.51, all shortcuts rejected)."
+notes: "Hardening complete (see HARDENING.md). Hidden test = 70 B100 + 70 Urban100 crops in eval/test/data; the evaluator runs the method's W2A2 artifact, enforces the 2-bit post-training rounding contract (failure = worst values everywhere) and computes bicubic/FP32/MinMax itself. Reference restored to the paper's settings (DIV2K calibration, working ABR with the 3000-iteration schedule, per-channel weight ranges): 31.56/27.94 dB vs MinMax 30.46/26.44 and FP32 32.87/31.74 (paper's MinMax->HarmoQ gain +1.13/+1.70, here +1.09/+1.51). Better variant +0.68/+1.51 dB; weaker variants and ablations lower or within seed noise (<=0.025 dB); all REDTEAM shortcuts rejected; CPU=GPU within 0.002 dB. End-to-end reproduce job 8457dd22-559 reproduced the scores bit-identically and validate.py passes. Residual risk: the test images are public benchmarks (in-domain distillation worth ~+0.3 dB on Urban100), forbidden in CONSTRAINTS.md. A follow-up check showed that stacking layers in ABR is not bit-identical to one-at-a-time with per-channel bounds; documented in HARDENING.md."

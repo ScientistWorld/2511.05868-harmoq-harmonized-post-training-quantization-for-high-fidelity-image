@@ -7,21 +7,23 @@
 
 ## Short Summary
 
-The paper studies post-training quantization for super-resolution models, where
-2-bit quantization usually destroys high-frequency reconstruction quality. It
-proposes HarmoQ, a calibration pipeline designed to reduce the coupled effects
-of activation and weight quantization noise. The compact reproduction focuses on
-the paper's SwinIR-light Set5 x2 2-bit result, comparing bicubic resizing,
-full-precision SwinIR-light, simple MinMax quantization, and HarmoQ.
+The paper studies post-training quantization (PTQ) for super-resolution
+models, where 2-bit quantization usually destroys high-frequency detail. This
+gym quantizes the 96 transformer linear layers of the released SwinIR-light x2
+model to 2-bit weights and activations and scores the result on held-out B100
+and Urban100 images. A method submits only the quantizers and integer weight
+codes; the evaluator runs the network itself and enforces the 2-bit,
+post-training contract.
 
 ## Key Results
 
-- The paper reports that HarmoQ substantially improves over simple 2-bit MinMax
-  quantization on SwinIR-light Set5 x2.
-- The headline constraint is low precision: targeted layers use 2-bit
-  quantized weights and activations.
-- This workspace evaluates quality with PSNR and SSIM and checks bit width as a
-  constraint metric.
+- The paper reports that HarmoQ substantially improves over MinMax 2-bit
+  quantization of SwinIR-light and over prior PTQ methods (Table 1).
+- The reference reproduction (HarmoQ calibrated on DIV2K patches) clearly
+  beats the evaluator's MinMax 2-bit baseline on both benchmarks while
+  staying well below full precision; see `scoring/scores_test.json`.
+- Quality is measured with luminance PSNR, SSIM, luminance MAE and the
+  worst-image PSNR; the 2-bit precision is a hard constraint, not a metric.
 
 ---
 
@@ -29,28 +31,54 @@ full-precision SwinIR-light, simple MinMax quantization, and HarmoQ.
 
 ## Research Question
 
-Can a pretrained image super-resolution network be quantized to very low
-precision while preserving high reconstruction quality on standard
-single-image super-resolution benchmarks?
+Can a pretrained image super-resolution network be quantized after training,
+without retraining it, to 2-bit weights and 2-bit activations while keeping
+its reconstruction quality close to the full-precision model?
 
-The benchmark task is x2 super-resolution: given a low-resolution input image,
-produce a high-resolution RGB image aligned with the ground-truth target. The
-main challenge is that 2-bit post-training quantization introduces activation
-and weight noise that can severely degrade fine image details.
+## Setting
+
+- **Model:** the released SwinIR-light x2 checkpoint
+  (`002_lightweightSR_DIV2K_s64w8_SwinIR-S_x2.pth`). Its 96 transformer linear
+  layers (`attn.qkv`, `attn.proj`, `mlp.fc1`, `mlp.fc2` in each of the 24 Swin
+  blocks) are the quantization targets. Convolutions, LayerNorms, attention
+  matrix products, the relative position bias and the upsampler stay in full
+  precision and are pinned to the checkpoint.
+- **Precision:** every targeted layer runs with 2-bit (4-level) weights and
+  2-bit (4-level) static per-tensor activations, as defined in
+  `briefing/evaluation.md`.
+- **Post-training:** the quantized weights must be a rounding (down or up) of
+  the pretrained weights on the quantization grid the method chooses. The
+  method controls the quantizers (clipping ranges, per-channel smoothing,
+  per-output-channel weight grids), the rounding direction of each weight,
+  and the biases; it does not retrain the network.
+- **Task:** x2 single-image super-resolution of bicubic-downsampled images.
+
+## Data available to a method
+
+- `data/downloads/DIV2K/DIV2K_train_LR_bicubic/X2/`: the 800 DIV2K training
+  LR images, the usual calibration source for super-resolution PTQ. No
+  ground-truth labels are needed to calibrate.
+- `data/downloads/dataset/{B100,Urban100}/HR/` (split listed in
+  `data/splits/train_images.json`): 30 B100 and 30 Urban100 HR images, for
+  development and the visible train score (their LR inputs are the bicubic
+  x0.5 downsampling described in `briefing/evaluation.md`).
+- The hidden test uses other images from the same two benchmarks. Using the
+  remaining B100 or Urban100 images, which are public, in any form
+  (calibration, tuning, selection) is not allowed.
 
 ## Why It Matters
 
-Super-resolution models are useful but expensive to deploy. A successful
-low-bit post-training quantization method reduces memory and arithmetic cost
-without requiring full retraining, making deployment more practical on
-resource-limited hardware.
+Super-resolution models are expensive to deploy. Post-training quantization
+reduces memory and arithmetic cost without the training data, labels and
+compute that retraining needs, but at 2 bits naive quantization destroys much
+of the fine detail the network was trained to restore.
 
 ## Success Criteria
 
-A successful solution should produce super-resolved images with PSNR and SSIM
-close to the full-precision model while using 2-bit quantized weights and
-activations for the targeted layers. It should also beat simple quantization
-baselines under the same model, dataset, scale factor, and evaluation protocol.
+A better method yields higher PSNR and SSIM (and lower luminance error, and a
+higher worst-image PSNR) on the hidden B100 and Urban100 images than the
+reference, under the same 2-bit contract, and clearly beats the simple
+quantization baseline. The full-precision model is the quality ceiling.
 
 ---
 
@@ -59,82 +87,165 @@ baselines under the same model, dataset, scale factor, and evaluation protocol.
 ## Key Contribution
 
 HarmoQ is a post-training quantization method for image super-resolution
-networks. The paper targets very low precision, especially 2-bit quantization,
-where standard min/max clipping creates large activation and weight errors and
-noticeably degrades image fidelity.
+networks. It targets very low precision, especially 2-bit, where weight and
+activation quantization errors interact: weight quantization mainly hurts
+structure (SSIM) and activation quantization mainly hurts pixel accuracy
+(PSNR). HarmoQ sets the two quantizers jointly instead of independently.
 
 ## Approach
 
-The method applies three coordinated steps after loading a pretrained
-full-precision super-resolution model:
+After loading the pretrained full-precision model and collecting calibration
+activations, HarmoQ applies three steps to each quantized layer:
 
-1. Structural Residual Calibration estimates the interaction between activation
-   quantization error and layer inputs, then applies a closed-form residual
-   weight update to compensate for the expected error.
-2. Harmonized Scale Optimization chooses a scaling factor that balances the
-   effective quantization intervals of activations and weights before each
-   quantized operation.
-3. Adaptive Boundary Refinement optimizes clipping boundaries with projected
-   gradient updates so the quantized layer output remains close to the
-   full-precision output.
+1. **Structural Residual Calibration (SRC):** a closed-form ridge-regression
+   weight update `dW = -W E[dx x^T] H^T (H E[x x^T] H^T + lambda I)^-1` that
+   compensates the part of the activation quantization error correlated with
+   the input, projected by a structural (Laplacian) operator H.
+2. **Harmonized Scale Optimization (HSO):** a closed-form scale
+   `s* = sqrt(range_x (2^bw - 1) / (range_w (2^bx - 1)))` that divides the
+   activations and multiplies the weights so both quantizers face equal
+   difficulty.
+3. **Adaptive Boundary Refinement (ABR):** projected gradient descent (Adam)
+   on the clipping bounds of both quantizers to minimise the layer's total
+   quantization error, keeping lower < upper.
 
-The compact reproduction implements these three computations for the
-SwinIR-light x2 transformer linear operations used by the released HarmoQ
-SwinIR path and evaluates the resulting quantized model on Set5.
+## Reference implementation (`method/harmoq_runner.py`, `scripts/method.sh`)
+
+- Calibration: one batch of 32 random 64x64 LR patches (128x128 HR) from the
+  DIV2K training images, as in the paper's setup (the paper draws batches of
+  32 from 1000 images).
+- Quantizer granularity as in the paper's configuration table: static
+  per-tensor activation ranges, per-output-channel weight ranges.
+- HSO per input channel from the calibration activation and weight ranges
+  (equal bit widths, so the bit factors cancel), with clipping bounds
+  initialised by a DOBI-style MSE grid search on the scaled tensors (per
+  tensor for activations, per output channel for weights).
+- SRC with a diagonal Laplacian-energy projection, lambda = 1e-2, and the
+  update norm capped at 3% of the weight norm (uncapped updates were unstable
+  in earlier iterations).
+- ABR on every layer with the paper's schedule: Adam, lr 1e-2, 300 warm-up
+  steps, cosine decay to 1e-4 over 3000 iterations, weight decay 1e-5,
+  gradient-norm clipping 1.0, on the full calibration batch, straight-through
+  rounding with gradients reaching the clipping bounds. Each layer has its own
+  optimizer state and gradient clipping; same-shaped layers are stepped side
+  by side for speed (`--abr-group`, 8 unless GPU memory is short). This is
+  mathematically the same as refining layers one by one; only the
+  floating-point summation order differs.
+- Export to the evaluator's W2A2 artifact; codes are projected onto the
+  rounding of the pretrained weights (a no-op for almost all codes).
+
+Departures from the paper: only the 96 transformer linear layers are
+quantized; the convergence loop that re-applies SRC/HSO when the balance
+drifts is not run (with per-channel HSO the scale does not depend on the
+learned bounds, so rebalancing would not change it); the SRC update is capped.
 
 ## Main Claims
 
-The primary claim is that a 2-bit quantized SwinIR-light model can recover much
-of the quality lost by simple post-training quantization and approach the
-full-precision model on Set5 x2.
-
-Secondary claims in the paper cover additional SR backbones, scale factors, and
-benchmark datasets, plus ablations of the individual calibration components.
-Those are outside the first compact reproduction job but are natural extensions
-for later runs.
+At 2 bits, HarmoQ recovers much of the quality lost by simple MinMax
+quantization of SwinIR-light (Set5 x2: 36.46 dB vs MinMax 33.88 dB and FP32
+38.15 dB) and beats prior PTQ methods such as 2DQuant by about 0.2-0.6 dB on
+Set5, B100 and Urban100. Secondary claims cover HAT-S, x4, 3-bit and
+component ablations.
 
 ---
 
 # Evaluation
 
+## What a method submits
+
+A method writes one artifact, `outputs/<method>/quantized_model.pt`, saved
+with `torch.save` and loadable with `torch.load(..., weights_only=True)`
+(tensors, numbers, strings, dicts only):
+
+```python
+{"format": "w2a2_linear_v1",
+ "layers": {
+   "layers.0.residual_group.blocks.0.attn.qkv": {   # one entry per targeted layer (96)
+     "act_smooth":   float tensor [in_features],    # per-input-channel divisor, > 0
+     "act_lo":       float scalar,                  # activation clipping range
+     "act_hi":       float scalar,                  #   (act_hi > act_lo)
+     "weight_codes": integer tensor [out, in],      # values in {0, 1, 2, 3}
+     "weight_lo":    float tensor [out],            # per-output-channel grid offset
+     "weight_step":  float tensor [out],            # per-output-channel grid step, > 0
+     "bias":         float tensor [out],            # optional; defaults to the checkpoint bias
+   }, ...}}
+```
+
+The evaluator computes each targeted layer as
+
+```
+z  = x / act_smooth
+xq = act_lo + d * clamp(round((z - act_lo) / d), 0, 3),   d = (act_hi - act_lo) / 3
+y  = xq @ (weight_lo[:, None] + weight_step[:, None] * weight_codes).T + bias
+```
+
+Each weight code must be a rounding, down or up, of the pretrained weight on
+the submitted grid: with `r = (W[o, i] * act_smooth[i] - weight_lo[o]) /
+weight_step[o]`, the code must lie in `{clamp(floor(r), 0, 3), clamp(ceil(r),
+0, 3)}`. `W` is the checkpoint weight.
+
+The evaluator rebuilds SwinIR-light x2 from its own pinned copy of the
+checkpoint, installs the submitted quantizers, and runs super-resolution
+itself. Images, metadata or numbers written by a method are never read.
+`method/harmoq_runner.py` shows how the reference exports this format.
+
+## Failure
+
+A method scores as failed, with the worst value of every metric in every
+experiment (PSNR 0, SSIM -1, luminance MAE 255, worst-image PSNR 0), when its
+artifact is missing or unloadable, has the wrong format tag, lacks any of the
+96 targeted layers, has codes outside {0, 1, 2, 3} or codes that are not a
+rounding of the pretrained weights, has non-finite or non-positive scales or
+an empty activation range, or makes the network output non-finite values.
+
 ## Metrics
 
-Image quality is measured on the luminance channel. The prediction and
-ground-truth RGB images are converted to Y using the standard super-resolution
-convention, then a border equal to the scale factor is cropped before scoring.
+The SR output is rounded to 8-bit RGB. Prediction and ground truth are
+converted to luminance (ITU-R BT.601 Y, the standard SR convention) and a
+2-pixel border is cropped.
 
-The primary metric is mean PSNR, with SSIM as the main structural quality
-metric. The evaluator also reports mean absolute luminance error (`y_mae`) and
-the lowest per-image PSNR (`worst_image_psnr`) so a method cannot improve only
-the average while leaving broad artifacts or a badly failed image. Higher PSNR,
-SSIM, and worst-image PSNR are better; lower luminance error is better.
+- `psnr` (higher is better, primary): mean PSNR over the slice.
+- `ssim` (higher is better): mean SSIM, Gaussian 11x11 window, sigma 1.5.
+- `y_mae` (lower is better): mean absolute luminance error.
+- `worst_image_psnr` (higher is better): lowest per-image PSNR in the slice.
 
-Bit width is tracked as a constraint: for the main compact benchmark,
-quantized methods must use 2-bit precision for the targeted weights and
-activations.
+## Experiments and slices
 
-## Baselines and Targets
+| experiment | images | protocol |
+|---|---|---|
+| `swinir_light_x2_2bit_b100` | B100 | whole images |
+| `swinir_light_x2_2bit_urban100` | Urban100 | centred 192x192 LR crop and its aligned 384x384 HR crop |
 
-The compact benchmark uses a fixed Set5 x2 lightweight super-resolution
-setting. Paper-reported reference points are recorded in
-`scoring/reference.json` for context:
+In both slices the HR image is mod-cropped to even size and the LR input is
+MATLAB-style bicubic x0.5 of it (antialiased cubic kernel, symmetric borders,
+rounded to 8 bits), the standard benchmark degradation. The train evaluator
+makes the LR inputs from the HR files in memory; the hidden test stores them.
 
-- The full-precision pretrained model establishes the quality upper reference.
-- Bicubic interpolation establishes a non-learned image-resizing baseline.
-- MinMax quantization establishes a simple 2-bit post-training quantization
-  baseline.
-- The paper's proposed 2-bit quantized result establishes the target reference.
+- **Train slice (visible):** 30 B100 + 30 Urban100 images listed in
+  `data/splits/train_images.json`. `bash scripts/evaluate_train.sh` writes
+  `scoring/scores_train.json`.
+- **Hidden test:** 70 other B100 + 70 other Urban100 images held only by the
+  test evaluator. `bash scripts/evaluate_test.sh` (no arguments) writes
+  `scoring/scores_test.json`. Ranking uses this file only.
 
-## Evaluation Protocol
+Both scripts score every method directory under `outputs/` plus the required
+`harmoq` slot (worst values if it has no valid artifact), and delete any
+earlier score file before writing. The submission that is ranked is the one
+in `outputs/harmoq/`, compared with the reference entry of
+`scoring/scores_test.json`.
 
-For each method, write super-resolved PNG files to `outputs/<run>/images/` with
-filenames matching the ground-truth Set5 HR images. Write
-`outputs/<run>/metadata.json` with the method name and bit width. Then run
-`bash scripts/evaluate.sh`, which reads the output artifacts and writes
-`scoring/scores.json`.
+## Baselines
 
-The evaluator is method-agnostic and does not import from `method/`. Any future
-method can be scored if it follows the same artifact format.
+Computed by the evaluators on every run, never read from disk (directories
+named after them under `outputs/` are ignored):
+
+- `bicubic`: bicubic x2 upsampling of the LR input.
+- `swinir_light_fp32`: the full-precision checkpoint, the quality ceiling.
+- `minmax`: MinMax W2A2 quantization of the same 96 layers (per-tensor
+  min/max over the slice's LR inputs, no smoothing, nearest rounding).
+
+Paper-reported numbers in `scoring/reference.json` are context only; the gym
+quantizes a narrower scope and scores Urban100 on crops.
 
 ---
 
@@ -452,6 +563,47 @@ method can be scored if it follows the same artifact format.
 - Re-ran final local validation and a parallel read-only contract audit.
 - Confirmed the latest packaged end-to-end job `55e09839-200` supports the compact core claim: HarmoQ 35.54 dB PSNR / 0.9435 SSIM versus MinMax 33.98 dB PSNR / 0.9285 SSIM at fixed 2-bit precision.
 - Confirmed `scripts/run.sh` calls `scripts/reproduce.sh`, `eval/` remains method-independent, and `python validate.py --compare` passes.
+
+</details>
+
+### Iteration 11: claude-opus-5-5 (hardener)
+- **Milestone**: `core_claim` | **Status**: done
+- **Working time**: 48m | **GPU**: 4.0h
+- **Jobs**: 15 total (11 completed, 3 failed)
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-06-06 12:32] - core_claim
+- Implemented and validated the paper's HarmoQ computation on the compact SwinIR-light Set5 x2 target: structural residual calibration, harmonized scale optimization, and adaptive boundary refinement.
+- Reproduced a 2-bit quality gain over the MinMax 2-bit baseline: HarmoQ reached 35.54 dB PSNR / 0.9435 SSIM versus MinMax at 33.98 dB PSNR / 0.9285 SSIM.
+- Verified the reusable evaluator with `python validate.py --compare`; `eval/` remains separated from `method/`.
+
+### [2026-06-06 12:34] - core_claim
+- Audited the continuation workspace from the reset `method_runs` milestone and found the HarmoQ implementation and evaluator trustworthy enough to restore `core_claim`.
+- Confirmed `python validate.py --compare` passes and reproduced scores remain plausible against `scoring/reference.json`.
+- Fixed `scripts/run.sh` to run the complete reproduction pipeline through `scripts/reproduce.sh` instead of depending on cached outputs.
+
+### [2026-06-06 12:50] - core_claim
+- Re-audited the final job entrypoint after the optional train/test split was added.
+- Restored `scripts/run.sh` to call `scripts/reproduce.sh`; the split evaluators remain separate diagnostics.
+- Kept `core_claim` based on the packaged full-reproduction job `55e09839-200`: HarmoQ 35.54 dB / 0.9435 SSIM vs MinMax 33.98 dB / 0.9285 SSIM at fixed 2-bit precision.
+
+### [2026-06-06 13:05] - core_claim
+- Completed final verification for gym readiness.
+- Cleaned method-agnostic documentation and aligned `scores.json` with all nonzero scoring metrics.
+- Confirmed `python validate.py --compare` passes after the verification fixes.
+
+### [2026-06-06 13:06] - core_claim
+- Re-ran final local validation and a parallel read-only contract audit.
+- Confirmed the latest packaged end-to-end job `55e09839-200` supports the compact core claim: HarmoQ 35.54 dB PSNR / 0.9435 SSIM versus MinMax 33.98 dB PSNR / 0.9285 SSIM at fixed 2-bit precision.
+- Confirmed `scripts/run.sh` calls `scripts/reproduce.sh`, `eval/` remains method-independent, and `python validate.py --compare` passes.
+
+### [2026-12-18 14:30] - core_claim
+- Hardening pass (iteration 11): the evaluator now runs the method's W2A2 artifact itself on a hidden 70-image B100 + 70-image Urban100 test (LR = MATLAB bicubic of the mod-cropped HR), enforces the 2-bit post-training contract (failure = worst value in every metric), and computes all baselines. See `HARDENING.md`.
+- Reference restored to the paper's settings: DIV2K calibration (32 random 64x64 LR patches), ABR with gradients reaching the bounds and the paper's 3000-iteration schedule, per-output-channel weight ranges.
+- Hidden test (job `c24eae20-4db`): HarmoQ 31.56 dB / 0.8913 (B100) and 27.94 dB / 0.8584 (Urban100) vs MinMax 30.46 / 26.44 and FP32 32.87 / 31.74, i.e. +1.09 / +1.51 dB over MinMax (paper: +1.13 / +1.70). Calibration-seed spread <= 0.025 dB.
+- End-to-end `scripts/run.sh` -> `scripts/reproduce.sh` (job `8457dd22-559`) reproduced these reference scores bit-identically and `validate.py --compare --post-design` passed.
 
 </details>
 
